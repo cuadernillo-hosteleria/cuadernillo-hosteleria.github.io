@@ -6578,12 +6578,20 @@ function planStats(m){
   pl.sess.forEach(s=>s.items.forEach(x=>{tot+=x.mins;if(x.rep)rep+=x.mins;else nuevo+=x.mins;}));
   return{ses:pl.sess.length,tot:tot+pl.sess.length*ROUT_MIN,nuevo,rep,rout:pl.sess.length*ROUT_MIN,left:pl.left.length};
 }
+/* v17.15: misiones sin PIN. mis|sid = el alumno la da por hecha; misok|sid = el profe dice que está bien; misno|sid = el profe pide repetirla */
+function misState(st,sid){const D=(st&&st.data)||{},t=D['mis|'+sid]||0,ok=D['misok|'+sid]||0,no=D['misno|'+sid]||0;
+  if(!t)return '';if(no>=t)return 'rep';if(ok>=t)return 'ok';return 'pend';}
+const misDone=(st,sid)=>{const e=misState(st,sid);return e==='ok'||e==='pend';};
+function misPend(st){const D=(st&&st.data)||{},out=[];
+  Object.keys(D).forEach(k=>{if(k.indexOf('misinfo|')!==0)return;const sid=k.slice(8);if(misState(st,sid)==='pend')out.push({sid,info:D[k]||{},t:D['mis|'+sid]});});
+  return out.sort((a,b)=>a.t-b.t);}
+function misMark(st,sid,ok){st.data[(ok?'misok|':'misno|')+sid]=Date.now();try{stuMark(st);}catch(e){}save();}
 function sessRec(sid){const s=S();return s.sess[sid]||(s.sess[sid]={t:{},b:{}});}
 function taskDone(sid,idx,it){
   const s=S(),rec=s.sess[sid];
+  if(it.t==='mision')return misDone(s,sid);   /* v17.15: va antes: si el profe pide repetirla, se vuelve a abrir */
   if(rec&&rec.t&&rec.t[idx])return true;
   if(it.t==='xnew'){const u=XU[it.xu];return !!u&&pageDone(u,it.pg);}
-  if(it.t==='mision')return !!(s.data&&s.data['mis|'+sid]);
   if(it.rep)return false;
   if(it.t==='pages'){const u=UBY[it.u];return it.pg.every(p=>p>=u.pages.length||pageDone(u,p));}
   if(it.t==='game')return it.lv.every(l=>cleared(gameRec(it.u,l)));
@@ -7269,36 +7277,30 @@ VIEWS.unit=()=>{
 VIEWS.mision=()=>{
   const ret=view.ret||null,ML=XMIS[view.mk]||[],mm=ML[view.mi||0];
   if(!mm||!ret){go({name:'mod',mod:view.mod,tab:'plan'},true);return;}
-  const st=S(),dk='misck|'+ret.sid,ck=st.data[dk]||(st.data[dk]={}),done=!!st.data['mis|'+ret.sid];
+  const st=S(),sid=ret.sid,est=misState(st,sid),done=est==='ok'||est==='pend';
+  const no=st.data['misno|'+sid]||0,dk='misck|'+sid+(no?'|'+no:''),ck=st.data[dk]||(st.data[dk]={});
   const back=()=>toSession(ret);
   const allck=()=>mm.steps.every((_,i)=>ck[i]);
-  const fin=h('button',{class:'btn primary',type:'button'},gl('check'),'He terminado: llamo al profe');
-  const pinBox=h('div',{class:'part',style:'display:none'});
-  const steps=mm.steps.map((s,i)=>{const bt=h('button',{class:'chk'+(ck[i]?' on':''),type:'button','aria-pressed':String(!!ck[i])},h('span',{class:'ck'},gl('check')),tile(s[0],'sm'),h('span',null,(i+1)+'. '+s[1]),spk(s[1],'sm'));
+  const fin=h('button',{class:'btn primary',type:'button'},gl('check'),'¡He terminado la misión!');
+  const steps=mm.steps.map((s,i)=>{const bt=h('button',{class:'chk'+(ck[i]||done?' on':''),type:'button','aria-pressed':String(!!(ck[i]||done))},h('span',{class:'ck'},gl('check')),tile(s[0],'sm'),h('span',null,(i+1)+'. '+s[1]),spk(s[1],'sm'));
     bt.addEventListener('click',e=>{if(done||(e.target.closest&&e.target.closest('.spk')))return;ck[i]=ck[i]?0:1;save();bt.classList.toggle('on',!!ck[i]);bt.setAttribute('aria-pressed',String(!!ck[i]));upd();if(ck[i])good();});return bt;});
   const hint=h('p',{class:'hint'});
-  function upd(){const n=mm.steps.filter((_,i)=>ck[i]).length;fin.disabled=done||n<mm.steps.length;hint.textContent=done?'¡Misión superada! El profe la ha revisado.':n<mm.steps.length?'Haz cada paso en el taller y márcalo. Llevas '+n+' de '+mm.steps.length+'.':'¡Ya está! Llama al profe para que lo revise.';}
-  fin.addEventListener('click',()=>{if(!allck())return;pinBox.style.display='';pin.value='';try{pin.focus();}catch(e){}speak('Llama al profe para que lo revise.');});
-  const pin=h('input',{type:'password',inputmode:'numeric',class:'ans',autocomplete:'off','aria-label':'PIN del profe',style:'--n:8'});
-  const msg=h('p',{class:'hint warn',hidden:true,role:'alert'});
-  const okRow=h('div',{class:'actions',style:'display:none'},
-    h('button',{class:'btn primary',type:'button',onclick:()=>{st.data['mis|'+ret.sid]=Date.now();save();markTask(ret);good();
-      modal({ic:'estrella',title:'¡Misión superada!',text:'El profe ha revisado tu trabajo. ¡Muy bien!',actions:[['Volver a mi sesión',back,true]]});}},gl('check'),'Bien hecho'),
-    h('button',{class:'btn ghost',type:'button',onclick:()=>{mm.steps.forEach((_,i)=>{ck[i]=0;});save();go(Object.assign({},view),true);}},gl('redo'),'Hay que repetirla'));
-  const chkB=h('button',{class:'btn primary',type:'button',onclick:async()=>{
-    const lm=hasPin()?lockMsg():'';if(lm){msg.textContent=lm;msg.hidden=false;return;}
-    let ok=false;try{ok=hasPin()?await checkPin(pin.value.trim()):pin.value.trim()==='1234';}catch(e){ok=false;}
-    if(ok){msg.hidden=true;okRow.style.display='';chkB.disabled=true;pin.disabled=true;try{cfg().bad=0;}catch(e){}}
-    else{if(hasPin())pinFail();msg.textContent='Ese PIN no es. Solo el profe puede revisar la misión.';msg.hidden=false;shake(pin);}
-  }},'Comprobar');
-  pinBox.append(h('header',{class:'part-head'},h('h2',{class:'ins'},'Para el profe: revisa la misión')),h('p',{class:'hint'},'Escribe tu PIN y di si está bien hecha.'),h('div',{class:'row'},pin,chkB),msg,okRow);
+  function upd(){const n=mm.steps.filter((_,i)=>ck[i]).length;fin.disabled=done||n<mm.steps.length;
+    hint.textContent=est==='ok'?'¡Misión superada! El profe la ha revisado.':est==='pend'?'¡Misión hecha! Enséñale al profe lo que has hecho.':n<mm.steps.length?'Haz cada paso en el taller y márcalo. Llevas '+n+' de '+mm.steps.length+'.':'¡Ya está! Toca «He terminado».';}
+  fin.addEventListener('click',()=>{if(done||!allck())return;
+    st.data['mis|'+sid]=Date.now();st.data['misinfo|'+sid]={t:mm.t,ic:mm.ic,mod:view.mod,d:todayISO()};save();markTask(ret);good();
+    try{speak('¡Misión hecha! Enséñale al profe lo que has hecho.');}catch(e){}
+    try{toast('¡Misión hecha! Enséñasela al profe.');}catch(e){}
+    back();});
+  const repBox=est==='rep'?h('p',{class:'hint warn',role:'alert'},'El profe te pide que la repitas. Hazla otra vez con cuidado.'):null;
   upd();
   shell(h('main',null,
     h('div',{class:'crumb'},h('button',{class:'btn ghost sm',type:'button',onclick:back},gl('back'),'Mi sesión')),
-    h('div',{class:'uhead'},tile(mm.ic,'lg'),h('div',null,h('span',{class:'lab sun'},'Misión en el taller'),h('h1',null,mm.t),h('div',{class:'ref'},'Hazla de verdad, en el taller. Después la revisa el profe.'))),
+    h('div',{class:'uhead'},tile(mm.ic,'lg'),h('div',null,h('span',{class:'lab sun'},'Misión en el taller'),h('h1',null,mm.t),h('div',{class:'ref'},'Hazla de verdad, en el taller. Después se la enseñas al profe.'))),
+    repBox,
     h('section',{class:'part'},h('header',{class:'part-head'},spk('Necesito: '+mm.mat.map(x=>x[1]).join(', ')),h('h2',{class:'ins'},'Necesito')),h('div',{class:'todo'},mm.mat.map(x=>h('div',{class:'btn',style:'cursor:default'},tile(x[0],'xs'),h('span',null,x[1]))))),
     h('section',{class:'part'},h('header',{class:'part-head'},h('h2',{class:'ins'},'Pasos')),h('div',{class:'checks'},steps),hint),
-    h('div',{class:'actions'},done?null:fin,h('button',{class:'btn ghost',type:'button',onclick:back},gl('back'),'Volver a mi sesión')),pinBox));
+    h('div',{class:'actions'},done?null:fin,h('button',{class:'btn ghost',type:'button',onclick:back},gl('back'),'Volver a mi sesión'))));
 };
 VIEWS.xnew=()=>{
   if(!XU[view.xu]&&MBY[view.mod])try{planOf(MBY[view.mod]);}catch(e){}
@@ -7608,7 +7610,7 @@ function blkPrac(C){
       tile(it.ic,'xs'),h('span',{style:'flex:1'},it.title,h('small',{style:'display:block;font-weight:400'},'Se abre cuando termines la tarea de antes')),gl('lock'));
     return h('button',{class:'btn'+(done?' done':idx===firstOpen?' now':''),type:'button',onclick:()=>go(Object.assign({mod:m.id},taskTarget(m,it,ses.id,idx)))},
       tile(it.ic,'xs'),
-      h('span',{style:'flex:1'},it.title,h('small',{style:'display:block;font-weight:400'},it.t==='mision'?'En el taller, de verdad. La revisa el profe':it.t==='xnew'?'Actividad nueva':it.rep?'Repaso':'Ficha, juego o taller')),
+      h('span',{style:'flex:1'},it.title,h('small',{style:'display:block;font-weight:400'},it.t==='mision'?'En el taller, de verdad. Luego se la enseñas al profe':it.t==='xnew'?'Actividad nueva':it.rep?'Repaso':'Ficha, juego o taller')),
       done?gl('check'):gl('next'));
   }));
   const hint=h('p',{class:'hint'},n0<total?'Te quedan '+(total-n0)+' tareas. Hazlas en orden: empieza por la que brilla. Cuando la termines, se abre la siguiente.':'¡Has hecho todo lo de hoy!');
@@ -11398,6 +11400,7 @@ function tabResumen(){
     h('tbody',null,cfl.map(f=>h('tr',null,h('td',null,f.label),h('td',null,ownerLabel(f.owner)),h('td',null,f.n),h('td',null,f.who.join(', ')))))))
     :h('p',{class:'muted'},'Todavía no hay fallos registrados.');
   return h('div',null,pinsOn()&&spDaily()?h('div',{class:'aula-box'},codesBox(true)):null,kp,
+    misBlock(names,()=>go({name:'teacher',tab:'resumen'},true)),
     h('h2',{class:'sec'},'Necesitan tu atención'),atenc,
     h('h2',{class:'sec'},'Esta semana'),
     h('p',{class:'note'},'Tiempo con la pantalla activa en cada módulo / meta semanal (horas de clase × 55 min). «Atrasadas» son las sesiones del horario que ya tocaban y no ha terminado; «Repasar», las actividades que has de ver con el alumno; «1.ª vez», el acierto a la primera. Pulsa un nombre para ver dónde falla.'),
@@ -11414,6 +11417,21 @@ function ritBlock(st){
   const rows=days.map(d=>{const r=R[d];const fp=r.n?r.f/r.n:0;return[{t:fmtISO(d)},{t:r.n},{t:r.n?(r.sum/r.n/1000).toFixed(1).replace('.',',')+' s':'—'},{t:pct(r.f,r.n),c:fp>=.5?'warn':''},{t:r.fe||0,c:(r.fe||0)>=6?'warn':''},{t:r.b||0,c:(r.b||0)>=2?'warn':''}];});
   return h('div',null,tblEl(['Día','Toques','Tiempo medio entre toques','Tocados en menos de 2 s','Fallos tocando rápido','Avisos «Lee despacio»'],rows,'tx'),
     h('p',{class:'note'},'Si toca muy rápido y falla, va a voleo. Con dos fallos seguidos en menos de 2 s le sale «Para. Lee despacio»: la pantalla se para 5 s y durante 30 s no gana propinas.'));
+}
+/* v17.15: misiones que el alumno ha dado por hechas y el profe aún no ha revisado */
+function misRows(list,redo){
+  return h('div',{class:'rvlist'},list.map(z=>h('div',{class:'rvrow'},
+    h('div',{class:'rv-t'},h('b',null,(z.n?z.n+' · ':'')+'Misión: '+(z.info.t||'del taller')),h('small',null,'Hecha '+stamp(z.t))),
+    h('div',{class:'rv-b'},
+      linkBtn('Hay que repetirla',()=>{misMark(z.st,z.sid,false);toast('Se le vuelve a abrir la misión');redo();}),
+      linkBtn('Bien hecha',()=>{misMark(z.st,z.sid,true);redo();},'ok')))));
+}
+function misBlock(names,redo){
+  const list=[];names.forEach(n=>{const st=fixStu(store.students[n]);misPend(st).forEach(z=>list.push(Object.assign(z,{n,st})));});
+  if(!list.length)return null;
+  return h('div',null,h('h2',{class:'sec'},'Misiones del taller por revisar ('+list.length+')'),
+    h('p',{class:'note'},'El alumno marca los pasos y la da por hecha: ya cuenta para su sesión, sin tu PIN. Revísala cuando pases por su sitio. «Hay que repetirla» se la vuelve a abrir.'),
+    misRows(list,redo));
 }
 /* ---------- pestaña: alumnado (dónde falla) ---------- */
 function tabAlumnado(v){
@@ -11482,6 +11500,7 @@ function tabAlumnado(v){
     h('h2',{class:'sec'},'Habilidades y motivación'),skillsBlock(st),
     h('h2',{class:'sec'},'Lo que más le cuesta'),fails,
     h('h2',{class:'sec'},'Ritmo al responder'),ritBlock(st),
+    misBlock([n],()=>go({name:'teacher',tab:'alumnado',stu:n,mod:mid},true)),
     h('h2',{class:'sec'},'Para repasar con el profe'),h('p',{class:'note'},'Son las actividades en las que ha gastado todos los intentos sin llegar al '+cfg().thr+' % de aciertos a la primera. Al alumno no se le bloquea nada: puede seguir. Tú decides si le das más intentos o si ya lo habéis repasado.'),allBtn,rvList,grpBtn?h('div',{class:'actions'},grpBtn):null,
     h('h2',{class:'sec'},'Mapa por AAE'),modSeg(mid,id=>go({name:'teacher',tab:'alumnado',stu:n,mod:id},true)),tblEl(mapHead,mapRows,'tx'),
     h('h2',{class:'sec'},'Actividad reciente'),recent);
@@ -11671,7 +11690,7 @@ function mergeStu(a,b){
     a.att[k]=Object.assign({},pick,{ok:ok?1:0,ex:(!ok&&(x.ex||y.ex))?1:0,n:mx(x.n,y.n),best:mx(x.best,y.best),f:x.f!=null?x.f:y.f},G?{gt:G}:{});});
   Object.keys(a.att||{}).forEach(k=>{const z=a.att[k];if(z&&z.gt&&!z.ok&&(z.ts||0)<=z.gt)delete a.done[k];});
   Object.keys(b.errs||{}).forEach(k=>{a.errs[k]=mx(a.errs[k],b.errs[k]);});
-  Object.keys(b.data||{}).forEach(k=>{if(!(k in a.data))a.data[k]=b.data[k];});
+  Object.keys(b.data||{}).forEach(k=>{if(/^mis(ok|no)?\|/.test(k)&&typeof b.data[k]==='number'&&typeof a.data[k]==='number'){a.data[k]=Math.max(a.data[k],b.data[k]);return;}if(!(k in a.data))a.data[k]=b.data[k];});   /* v17.15: misiones: gana la marca más reciente */
   const mlv=(A,B)=>{Object.keys(B||{}).forEach(id=>{const gb=B[id],ga=A[id]||(A[id]={});Object.keys(gb).forEach(l=>{
     const y=gb[l],x=ga[l];if(!x||typeof y!=='object'){ga[l]=y;return;}
     const G=mx(x.gt,y.gt);
