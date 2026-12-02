@@ -6533,6 +6533,8 @@ function freeSession(m,slot,k,prev){
   const items=[];fillItems(m,items,u,near.slice(0,-1),k,{g:true,sims:{has:()=>true}});   /* son fichas ya vistas: se puede repasar todo */
   return mkSession(m,m.id+':F'+k,slot,{kind:'free',free:true,u:u.uid,aae:null,items,title:'Repaso libre: lo que más cuesta',recent:near.map(z=>z.uid)});
 }
+/* v17.16: semana de Mercabásica (30/11-04/12): huecos sin cuadernillo y repasos que se quitan para no pasar nada a enero */
+const SEM_X=new Set(["apb@2026-12-01#1", "apb@2026-12-01#2", "sbr@2026-12-01#5", "a4e@2026-12-02#5", "sbr@2026-12-02#2", "sbr@2026-12-02#4", "apb@2026-12-03#1", "sbr@2026-12-03#2", "sbr@2026-12-03#3", "a4e@2026-12-04#4", "apb@2026-12-04#1"]),SEM_DROP={"a4e": ["a4e:L14", "a4e:L15"], "apb": ["apb:L34", "apb:L36", "apb:L41", "apb:L42"], "sbr": ["sbr:L29", "sbr:L35", "sbr:L42", "sbr:L43", "sbr:L44"]};
 function planOf(m){
   const c=PLANS[m.id];if(c&&c.v===PLANV)return c;
   const L=lessonsOf(m),E=effCal(m),cf=cfg(),start=E.start;
@@ -6545,12 +6547,12 @@ function planOf(m){
     const mk=calm[s.key]||'';
     const rec=Object.assign({},s,{mark:mk,note:notes[s.key]||'',state:'',sess:null});
     if(s.dia){rec.state='dia';rec.dia=DIA_BY[s.dia];}
-    else if(mk==='x')rec.state='x';
+    else if(mk==='x'||SEM_X.has(m.id+'@'+s.key))rec.state='x';
     else{
       if(mk.charAt(0)==='j'){const n=parseInt(mk.slice(1),10);if(!isNaN(n))li=Math.max(0,Math.min(L.length,n));}
       const nc=E.reserved[s.key],prev=li>0?L[li-1]:null;let se;
       if(nc){se=ncSession(m,nc,s,prev);rec.state='nc';}
-      else if(li<L.length){
+      else if((()=>{const dr=SEM_DROP[m.id]||[];while(li<L.length&&dr.includes(L[li].id))li++;return li<L.length;})()){
         const l=L[li],k=(used[l.i]=(used[l.i]||0)+1);
         se=mkSession(m,k>1?l.id+'~'+k:l.id,s,{kind:l.kind,lesson:l.i,ut:l.ut,u:l.u,aae:l.aae,items:l.items.concat(xItemsOf(m,L)[l.i]||[]),title:l.title+(k>1?' · otra vez':''),recent:l.recent,bd:l.bd});
         rec.state='plan';
