@@ -1889,8 +1889,14 @@ const tMin=t=>+String(t).slice(0,2)*60+ +String(t).slice(3,5);
 const nowMin=()=>{const t=TODAY();return t.getHours()*60+t.getMinutes();};
 const sesToday=ses=>!!ses&&(ses.date===todayISO()||ADEL[ses.date]===todayISO());
 const hourOpen=ses=>!wkGate()||!sesToday(ses)||!ses.t0||nowMin()>=tMin(ses.t0)-5;
-const sesOpen=(m,ses)=>triOn(sesTri(m,ses))&&dayOpen(ses.date)&&hourOpen(ses);
-const sesLock=ses=>{const tx=dayOpen(ses.date)&&sesToday(ses)?'Se abre a las '+(()=>{const k=tMin(ses.t0)-5;return Math.floor(k/60)+':'+String(k%60).padStart(2,'0');})():'Se abre el '+longISO(ses.date);return h('button',{class:'btn ghost',type:'button',disabled:true,'aria-label':'Cerrada. '+tx},gl('lock'),tx);};
+/* v17.17.1: del 30/11 al 22/12 (Mercabásica y cafetería, menos horas de aula): la siguiente sesión pendiente se abre a cualquier hora de clase, en orden; no son atrasadas */
+const FLEX_A='2026-11-30',FLEX_B='2026-12-22';
+const isFlex=ses=>!!ses&&ses.date>=FLEX_A&&ses.date<=FLEX_B;
+const flexOn=()=>todayISO()>=FLEX_A&&todayISO()<=FLEX_B;
+function flexOpen(m,ses){if(!flexOn())return false;if(sessStatus(ses)!=='todo')return true;
+  const first=allSessions(m).find(x=>isFlex(x)&&sessStatus(x)!=='done');return !!first&&first.id===ses.id;}
+const sesOpen=(m,ses)=>triOn(sesTri(m,ses))&&((isFlex(ses)&&flexOn())?flexOpen(m,ses):(dayOpen(ses.date)&&hourOpen(ses)));
+const sesLock=ses=>{const tx=(isFlex(ses)&&flexOn())?'Primero termina la anterior':dayOpen(ses.date)&&sesToday(ses)?'Se abre a las '+(()=>{const k=tMin(ses.t0)-5;return Math.floor(k/60)+':'+String(k%60).padStart(2,'0');})():'Se abre el '+longISO(ses.date);return h('button',{class:'btn ghost',type:'button',disabled:true,'aria-label':'Cerrada. '+tx},gl('lock'),tx);};
 function simLocked(sm){const us=UNITS.filter(u=>sm.mods.includes(u.mod.id)&&sm.units.includes(u.key));return us.length>0&&us.every(u=>!unitOn(u));}
 
 /* ================= utilidades ================= */
@@ -6534,7 +6540,7 @@ function freeSession(m,slot,k,prev){
   return mkSession(m,m.id+':F'+k,slot,{kind:'free',free:true,u:u.uid,aae:null,items,title:'Repaso libre: lo que más cuesta',recent:near.map(z=>z.uid)});
 }
 /* v17.16: semana de Mercabásica (30/11-04/12): huecos sin cuadernillo y repasos que se quitan para no pasar nada a enero */
-const SEM_X=new Set(["apb@2026-12-01#1", "apb@2026-12-01#2", "sbr@2026-12-01#5", "a4e@2026-12-02#5", "sbr@2026-12-02#2", "sbr@2026-12-02#4", "apb@2026-12-03#1", "sbr@2026-12-03#2", "sbr@2026-12-03#3", "a4e@2026-12-04#4", "apb@2026-12-04#1"]),SEM_DROP={"a4e": ["a4e:L14", "a4e:L15"], "apb": ["apb:L34", "apb:L36", "apb:L41", "apb:L42"], "sbr": ["sbr:L29", "sbr:L35", "sbr:L42", "sbr:L43", "sbr:L44"]};
+const SEM_X=new Set(["apb@2026-12-01#1", "apb@2026-12-01#2", "sbr@2026-12-01#5", "a4e@2026-12-02#5", "sbr@2026-12-02#2", "sbr@2026-12-02#4", "apb@2026-12-03#1", "sbr@2026-12-03#2", "sbr@2026-12-03#3", "a4e@2026-12-04#4", "apb@2026-12-04#1"]),SEM_DROP={"a4e": ["a4e:L14", "a4e:L15", "a4e:L17"], "apb": ["apb:L29", "apb:L33", "apb:L34", "apb:L36", "apb:L40", "apb:L41", "apb:L42"], "sbr": ["sbr:L29", "sbr:L32", "sbr:L35", "sbr:L37", "sbr:L42", "sbr:L43", "sbr:L44"]},SEM_FREE=["2026-12-21", "2026-12-22"];
 function planOf(m){
   const c=PLANS[m.id];if(c&&c.v===PLANV)return c;
   const L=lessonsOf(m),E=effCal(m),cf=cfg(),start=E.start;
@@ -6552,6 +6558,7 @@ function planOf(m){
       if(mk.charAt(0)==='j'){const n=parseInt(mk.slice(1),10);if(!isNaN(n))li=Math.max(0,Math.min(L.length,n));}
       const nc=E.reserved[s.key],prev=li>0?L[li-1]:null;let se;
       if(nc){se=ncSession(m,nc,s,prev);rec.state='nc';}
+      else if(SEM_FREE.includes(s.date)){se=freeSession(m,s,fr++,prev);rec.state='free';}   /* v17.16: lo nuevo acaba el 18/12; después, repaso libre */
       else if((()=>{const dr=SEM_DROP[m.id]||[];while(li<L.length&&dr.includes(L[li].id))li++;return li<L.length;})()){
         const l=L[li],k=(used[l.i]=(used[l.i]||0)+1);
         se=mkSession(m,k>1?l.id+'~'+k:l.id,s,{kind:l.kind,lesson:l.i,ut:l.ut,u:l.u,aae:l.aae,items:l.items.concat(xItemsOf(m,L)[l.i]||[]),title:l.title+(k>1?' · otra vez':''),recent:l.recent,bd:l.bd});
@@ -6967,11 +6974,11 @@ VIEWS.gender=()=>{
 
 /* ---------- inicio ---------- */
 const sesLabelBtn=st=>st==='doing'?'Seguir la sesión':st==='done'?'Repetir la sesión':'Empezar la sesión';
-function lateOf(m){const iso=todayISO();return allSessions(m).filter(x=>x.date<iso&&sessStatus(x)!=='done');}
+function lateOf(m){const iso=todayISO();return allSessions(m).filter(x=>x.date<iso&&!isFlex(x)&&sessStatus(x)!=='done');}
 function modCard(m){
   const s=S(),pl=planOf(m),nx=nextSession(m),P=modProgress(m),iso=todayISO();
   const secs=weekSecs(s,m.id,mondayOf(TODAY())),ss=pl.sess,dn=ss.filter(x=>sessStatus(x)==='done').length;
-  const st=nx?sessStatus(nx):'done',late=nx&&nx.date<iso;
+  const st=nx?sessStatus(nx):'done',late=nx&&nx.date<iso&&!isFlex(nx);
   return h('div',{class:'mcard m-'+m.id,role:'group','aria-label':m.name},
     tile(m.ic,'lg'),
     h('div',{style:'min-width:0'},
@@ -6979,7 +6986,7 @@ function modCard(m){
       h('h3',null,m.name),
       wmeter(secs,m),
       h('div',{class:'mc-line'},h('span',null,TT.W[m.id].length+' horas a la semana'),h('span',null,'Sesiones hechas: '+dn+' de '+ss.length),h('span',null,'Actividades: '+P.d+' de '+P.t)),
-      nx?h('p',{class:'sub',style:'margin:8px 0 0;font-weight:700'},(st==='doing'?'Sigue con: ':late?'Atrasada: ':'Te toca: ')+whenShort(nx)+' · '+nx.title):null,
+      nx?h('p',{class:'sub',style:'margin:8px 0 0;font-weight:700'},(st==='doing'?'Sigue con: ':late?'Atrasada: ':'Te toca: ')+((isFlex(nx)&&flexOn())?'':whenShort(nx)+' · ')+nx.title):null,
       h('div',{class:'actions',style:'margin-top:12px'},
         nx?(sesOpen(m,nx)?h('button',{class:'btn primary',type:'button',onclick:()=>go({name:'session',mod:m.id,sid:nx.id})},gl('play'),sesLabelBtn(st)):sesLock(nx)):null,
         h('button',{class:'btn ghost',type:'button',onclick:()=>go({name:'mod',mod:m.id,tab:'plan'})},'Abrir el módulo'))));
@@ -7011,7 +7018,22 @@ function dayRows(iso){
       now?h('span',{class:'pill warn'},'Ahora'):null);
   });
 }
+/* v17.17.1: del 30/11 al 22/12 no hay horario: en Inicio sale la siguiente sesión de cada módulo */
+function flexBlock(){
+  const rows=MODS.map(m=>{const fl=allSessions(m).filter(isFlex),nx=fl.find(x=>sessStatus(x)!=='done'),dn=fl.filter(x=>sessStatus(x)==='done').length;
+    if(!fl.length)return null;
+    const st=nx?sessStatus(nx):'done';
+    return h('div',{class:'dayrow m-'+m.id+(nx?'':' done')},
+      h('div',{class:'dr-t'},h('b',null,'M'+m.n),h('small',null,dn+' de '+fl.length+' hechas')),
+      tile(m.ic,'sm'),
+      h('div',{class:'dr-b'},nx?[h('b',null,nx.title),h('small',null,m.short+' · '+(nx.mins+ROUT_MIN)+' min')]:[h('b',null,'¡Has hecho todas las sesiones!'),h('small',null,m.short+' · Puedes repasar en el módulo')]),
+      nx?h('button',{class:'btn primary sm',type:'button',onclick:()=>go({name:'session',mod:m.id,sid:nx.id})},gl('play'),sesLabelBtn(st)):h('span',{class:'pill ok'},'Hecho'));}).filter(Boolean);
+  return h('section',{class:'today'},h('h2',{class:'sec'},'Tus sesiones de estos días'),
+    h('p',{class:'note'},'Estos días trabajamos en la cafetería. Cuando estés en el aula, haz la siguiente sesión del módulo que te diga el profe.'),
+    h('div',{class:'dayrows'},rows));
+}
 function todayBlock(){
+  if(flexOn())return flexBlock();
   const iso=todayISO(),rows=dayRows(iso);
   if(rows.length)return h('section',{class:'today'},h('h2',{class:'sec'},'Hoy · '+longISO(iso)),h('div',{class:'dayrows'},rows));
   const nd=nextClassDay(addDaysISO(iso,1)),r2=nd?dayRows(nd):[];
@@ -7137,7 +7159,7 @@ function sessCard(m,ses,nx){
   const aae=ses.aae&&aaeData(m,ses.aae);
   return h('article',{class:'sess'+(st==='done'?' done':'')+(isNext?' next':'')},
     h('div',{class:'sess-h'},h('h3',null,'Sesión '+ses.n+' · '+ses.title),
-      st==='done'?h('span',{class:'pill ok'},'Hecha'):st==='doing'?h('span',{class:'pill warn'},'Empezada'):ses.date===iso?h('span',{class:'pill warn'},'Hoy'):ses.date<iso?h('span',{class:'pill warn'},'Atrasada'):isNext?h('span',{class:'pill warn'},'Te toca'):null,
+      st==='done'?h('span',{class:'pill ok'},'Hecha'):st==='doing'?h('span',{class:'pill warn'},'Empezada'):ses.date===iso?h('span',{class:'pill warn'},'Hoy'):(ses.date<iso&&!isFlex(ses))?h('span',{class:'pill warn'},'Atrasada'):(isFlex(ses)&&flexOn()&&ses.date<=iso)?h('span',{class:'pill'},'Pendiente'):isNext?h('span',{class:'pill warn'},'Te toca'):null,
       h('span',{class:'min'},(ses.mins+ROUT_MIN)+' min')),
     h('p',{class:'when'},whenLabel(ses)+' ('+ses.t0+' - '+ses.t1+')'+(aae?' · AAE '+aae.code:'')),
     h('div',{class:'agenda','aria-label':'Agenda de la sesión'},BLOQUES.map(b=>h('span',{class:'tile'+(rec.b&&rec.b[b.k]?' on':''),title:b.n,'aria-label':b.n},ic(b.ic)))),
@@ -7697,7 +7719,8 @@ VIEWS.session=()=>{
 /* v17.13.3: el reto de un día se abre cuando están terminadas TODAS las sesiones de ese día (de todos los módulos).
    Si no da tiempo, el día de clase siguiente se puede hacer el de ayer y da propinas extra. w.rd guarda los días con reto hecho. */
 function daySess(iso){const L=[];MODS.forEach(m=>{try{todaySessions(m,iso).forEach(x=>L.push(x));}catch(e){}});return L;}
-function dayLeft(iso){const L=daySess(iso);return{n:L.length,left:L.filter(x=>sessStatus(x)!=='done').length};}
+function dayLeft(iso){if(iso>=FLEX_A&&iso<=FLEX_B){const R=(S()||{}).sess||{},any=Object.keys(R).some(k=>{const r=R[k];return r&&typeof r.done==='number'&&r.done>1e12&&isoOf(new Date(r.done))===iso;});return{n:1,left:any?0:1};}   /* v17.17: reto del día con una sesión hecha ese día */
+  const L=daySess(iso);return{n:L.length,left:L.filter(x=>sessStatus(x)!=='done').length};}
 const dayDone=iso=>{const d=dayLeft(iso);return d.n>0&&d.left===0;};
 function prevClassDay(){const t=todayISO();let best='';MODS.forEach(m=>{allSessions(m).forEach(x=>{if(x.date<t&&x.date>best)best=x.date;});});return best;}
 const retoDoneOn=iso=>{const w=pwin();return !!w&&!!iso&&(!!(w.rd&&w.rd[iso])||w.reto===iso);};
@@ -11248,7 +11271,7 @@ function firstAcc(st,m){
 }
 const levelOf=a=>(a.T<15||a.pct==null)?0:a.pct>=90?4:a.pct>=75?3:a.pct>=55?2:1;
 function sesProg(st,m){
-  const iso=todayISO(),due=allSessions(m).filter(x=>x.date<=iso);
+  const iso=todayISO(),due=allSessions(m).filter(x=>x.date<=iso&&!isFlex(x));
   const dn=due.filter(x=>(st.sess[x.id]||{}).done).length;
   const all=allSessions(m).filter(x=>(st.sess[x.id]||{}).done).length;
   return{due:due.length,done:dn,late:due.length-dn,all};
