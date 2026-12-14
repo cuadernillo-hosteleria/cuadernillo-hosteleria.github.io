@@ -136,6 +136,23 @@ input,select{font-family:inherit}
 .teclado button{height:62px;border-radius:12px;background:var(--gris);font-size:26px;font-weight:600}
 .teclado button:active{background:#dfe4ea}
 
+/* ---------------- reponer ---------------- */
+#reponer{background:var(--gris)}
+.rep-cuerpo{flex:1;overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:18px}
+.rep-lugar h2{display:flex;align-items:center;gap:12px;font-size:26px;margin-bottom:10px}
+.rep-lugar h2 span{font-size:36px}
+.rep-items{display:flex;flex-wrap:wrap;gap:14px}
+.rep-item{width:180px;background:#fff;border-radius:18px;box-shadow:var(--sombra);padding:12px;display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;border:4px solid transparent;cursor:pointer}
+.rep-item .emo{font-size:64px;line-height:1}.rep-item img{max-width:80px;max-height:76px}
+.rep-item .cant{font-size:44px;font-weight:800;line-height:1}
+.rep-item .nm{font-size:16px;font-weight:700;text-align:center;text-transform:uppercase;line-height:1.15}
+.rep-item.hecho{border-color:var(--verde);opacity:.5}
+.rep-item.hecho::after{content:"✔";position:absolute;top:8px;right:10px;width:40px;height:40px;border-radius:50%;background:var(--verde);color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center}
+.rep-pie{flex:none;display:flex;align-items:center;justify-content:space-between;padding:12px 20px;background:#fff;border-top:1px solid var(--linea);font-size:20px;font-weight:700}
+.rep-pie .b-grande{margin:0}
+.rep-vacio{text-align:center;color:var(--suave);font-size:24px;padding:80px 20px}
+@media print{ #reponer .top{background:#fff;color:#000} .rep-item{box-shadow:none;border:1px solid #ccc} .rep-item.hecho{opacity:1} }
+
 /* ---------------- caja cerrada ---------------- */
 #cerrada{align-items:center;justify-content:center;background:var(--osc);color:#fff;gap:18px}
 #cerrada .logo{width:90px;height:90px;border-radius:24px;background:var(--verde);display:flex;align-items:center;justify-content:center;font-size:52px}
@@ -331,6 +348,21 @@ details.cats-ed summary{cursor:pointer;font-weight:700;padding:6px 0;color:var(-
   </div>
 </div>
 
+<!-- ======================= REPONER ======================= -->
+<section id="reponer" class="pantalla oculto">
+  <div class="top">
+    <div class="marca"><div class="logo">📦</div>A REPONER</div>
+    <div class="sep"></div><div class="etq" id="repFecha"></div>
+    <div class="esp"></div>
+    <button class="btn-profe no-imp" onclick="window.print()">🖨 Imprimir</button>
+  </div>
+  <div class="rep-cuerpo" id="repCuerpo"></div>
+  <div class="rep-pie no-imp">
+    <span id="repCuenta"></span>
+    <button class="b-grande" id="repFin" onclick="finReponer()">✔ Todo repuesto</button>
+  </div>
+</section>
+
 <!-- ======================= BACK OFFICE ======================= -->
 <section id="profe" class="pantalla oculto">
   <nav class="lado" id="lado">
@@ -341,7 +373,7 @@ details.cats-ed summary{cursor:pointer;font-weight:700;padding:6px 0;color:var(-
     <button data-v="alumnos">👥 Alumnos</button>
     <button data-v="ajustes">⚙️ Ajustes</button>
     <div class="esp"></div>
-    <div style="font-size:12px;color:#7d8a98;padding:0 6px 8px">Versión 7 · 14/12/2026</div>
+    <div style="font-size:12px;color:#7d8a98;padding:0 6px 8px">Versión 8 · 14/12/2026</div>
     <button class="salir" id="bSalir" onclick="salirBO()">Ir a la caja ▶</button>
   </nav>
   <main class="bo" id="bo"></main>
@@ -475,7 +507,7 @@ const colorAlumno = id => COLOR_AV[Math.max(0,conf.alumnos.findIndex(a=>a.id===i
 const avatar = id => `<span class="av" style="background:${colorAlumno(id)}">${esc(nombreAlumno(id).charAt(0))}</span>`;
 const guardarConf = () => guardar('tpv_conf', conf);
 const cajaAbierta = () => sesion && sesion.dia === hoy();
-function pantalla(id){ ['cerrada','tpv','profe'].forEach(ocultar); mostrar(id); }
+function pantalla(id){ ['cerrada','tpv','profe','reponer'].forEach(ocultar); mostrar(id); }
 
 /* ---------------- reloj ---------------- */
 function tic(){
@@ -576,7 +608,7 @@ function pintarRejilla(){
     </button>`).join('') : `<div class="vacia">Hoy no hay productos en la carta.<br>El profe los pone en <b>Profe → Carta del día</b>.</div>`;
 }
 const totalTicket = () => Object.entries(ticket).reduce((s,[id,n])=>s+(prodDe(id)?prodDe(id).precio*n:0),0);
-const numTicket = () => ventas.filter(v=>v.dia===hoy()).length + 1;
+const numTicket = () => ventas.filter(v=>v.dia===hoy()).reduce((m,v)=>Math.max(m,v.num||0),0) + 1;
 function pintarTicket(){
   const ids = Object.keys(ticket).filter(prodDe);
   $('tNum').textContent = 'Ticket nº '+numTicket();
@@ -741,7 +773,8 @@ function vCaja(){
         <div id="descuadre" style="align-self:flex-end;padding-bottom:10px"></div>
       </div>
       <div class="fila" style="margin-top:16px">
-        <button class="bt r" onclick="cerrarCaja()">🔒 Cerrar caja</button>
+        <button class="bt r" onclick="cerrarCaja()">🔒 Cerrar caja y ver qué hay que reponer</button>
+        <button class="bt" onclick="verReponer('${hoy()}',false)">📦 Ver lo que hay que reponer</button>
         <button class="bt" onclick="window.print()">🖨 Imprimir</button>
         <button class="bt" onclick="exportarCSV('${hoy()}')">⬇ Descargar para Excel / Sheets</button>
       </div>
@@ -774,7 +807,7 @@ function cerrarCaja(){
   cierres.push({dia:hoy(), abre:sesion.hora, cierra:horaAhora(), fondo:sesion.fondo, vendido:r.total, tickets:r.vs.length, esperado, contado:c, descuadre:c-esperado});
   guardar('tpv_cierres', cierres);
   sesion = null; localStorage.removeItem('tpv_sesion'); ticket = {};
-  vistaCierre(hoy());
+  verReponer(hoy(), true);
 }
 
 function resumen(dia){
@@ -804,17 +837,36 @@ function tablaAlumnos(r){
 function tablaTickets(dia){
   const todas = ventas.filter(v=>v.dia===dia).slice().reverse();
   return `<div class="tarjeta"><h3 style="margin-top:0">Tickets</h3>
-    <p class="nota no-imp" style="margin-bottom:8px">Si un ticket está mal, pulsa “Anular”: queda tachado y no suma.</p>
+    <p class="nota no-imp" style="margin-bottom:8px">“Anular” lo deja tachado y no suma (se ve que hubo un error). 🗑 lo borra del todo, por ejemplo una prueba.</p>
     <table><thead><tr><th>Nº</th><th>Hora</th><th>Detalle</th><th>Cobró</th><th class="num">Total</th><th class="num">Entregado</th><th class="num">Cambio</th><th class="no-imp"></th></tr></thead>
     <tbody>${todas.map(v=>`<tr class="${v.anulada?'anulada':''}"><td>${v.num}</td><td>${v.hora}</td><td>${v.lineas.map(l=>l.cant+' × '+esc(l.nombre)).join(', ')}</td><td>${esc(v.cajeroNombre)}</td>
       <td class="num">${euros(v.total)}</td><td class="num">${euros(v.entregado)}</td><td class="num">${euros(v.cambio)}</td>
-      <td class="no-imp"><button class="bt p" onclick="anular(${v.id})">${v.anulada?'Recuperar':'Anular'}</button></td></tr>`).join('') || '<tr><td colspan="8" class="nota">Sin tickets</td></tr>'}</tbody></table></div>`;
+      <td class="no-imp" style="white-space:nowrap"><button class="bt p" onclick="anular(${v.id})">${v.anulada?'Recuperar':'Anular'}</button> <button class="bt p r" onclick="borrarTicket(${v.id})" title="Borrar del todo">🗑</button></td></tr>`).join('') || '<tr><td colspan="8" class="nota">Sin tickets</td></tr>'}</tbody></table>
+    ${todas.length?`<div class="fila no-imp" style="margin-top:12px"><button class="bt r" onclick="borrarDia('${dia}')">🗑 Borrar todas las ventas de este día</button><span class="nota">Para quitar las pruebas. No se puede deshacer.</span></div>`:''}</div>`;
 }
 function anular(id){
   const v = ventas.find(x=>x.id===id); v.anulada=!v.anulada; guardar('tpv_ventas', ventas);
-  const c = cierres.find(x=>x.dia===v.dia);
-  if(c){ const r=resumen(v.dia); c.vendido=r.total; c.tickets=r.vs.length; c.esperado=c.fondo+r.total; c.descuadre=c.contado-c.esperado; guardar('tpv_cierres',cierres); }
-  if(vista==='caja' && cajaAbierta() && v.dia===hoy()) vCaja(); else vistaCierre(v.dia);
+  tras(v.dia);
+}
+function borrarTicket(id){
+  const v = ventas.find(x=>x.id===id);
+  if(!confirm('¿Borrar del todo el ticket nº '+v.num+' ('+euros(v.total)+')? No se puede deshacer.')) return;
+  ventas = ventas.filter(x=>x.id!==id); guardar('tpv_ventas', ventas); tras(v.dia);
+}
+function borrarDia(dia){
+  const n = ventas.filter(v=>v.dia===dia).length;
+  if(!confirm('¿Borrar las '+n+' ventas del '+fechaES(dia)+'? No se puede deshacer.')) return;
+  ventas = ventas.filter(v=>v.dia!==dia); guardar('tpv_ventas', ventas);
+  if(!(cajaAbierta() && dia===hoy())) cierres = cierres.filter(c=>c.dia!==dia), guardar('tpv_cierres', cierres);
+  tras(dia);
+}
+/* recalcula el cierre del día y vuelve a pintar la pantalla en la que estaba */
+function tras(dia){
+  const c = cierres.find(x=>x.dia===dia);
+  if(c){ const r=resumen(dia); c.vendido=r.total; c.tickets=r.vs.length; c.esperado=c.fondo+r.total; c.descuadre=c.contado-c.esperado; guardar('tpv_cierres',cierres); }
+  if(vista==='caja' && cajaAbierta() && dia===hoy()) vCaja();
+  else if(c || ventas.some(v=>v.dia===dia)) vistaCierre(dia);
+  else abrirBO('historial');
 }
 function vistaCierre(dia){
   const r = resumen(dia), c = cierres.find(x=>x.dia===dia);
@@ -830,7 +882,7 @@ function vistaCierre(dia){
       <div class="kpi"><span>Descuadre</span><b class="${c.descuadre===0?'descuadre-ok':'descuadre-mal'}">${c.descuadre===0?'0,00 €':(c.descuadre>0?'+':'−')+euros(Math.abs(c.descuadre))}</b></div>`:''}
     </div>
     ${tablaProductos(r)}${tablaAlumnos(r)}${tablaTickets(dia)}
-    <div class="fila no-imp"><button class="bt a" onclick="window.print()">🖨 Imprimir cierre</button><button class="bt" onclick="exportarCSV('${dia}')">⬇ Descargar para Excel / Sheets</button><button class="bt" onclick="abrirBO('historial')">◀ Historial</button></div>`;
+    <div class="fila no-imp"><button class="bt v" onclick="verReponer('${dia}',false)">📦 Lista para reponer</button><button class="bt a" onclick="window.print()">🖨 Imprimir cierre</button><button class="bt" onclick="exportarCSV('${dia}')">⬇ Descargar para Excel / Sheets</button><button class="bt" onclick="abrirBO('historial')">◀ Historial</button></div>`;
 }
 
 /* ---------------- Carta del día ---------------- */
@@ -871,9 +923,10 @@ function vCarta(){
     <div class="grupos">${grupos || '<p class="nota">No hay productos.</p>'}</div>
     <details class="cats-ed tarjeta"><summary>Categorías</summary>
       <div class="fila" style="margin-top:10px">${conf.cats.map(c=>`<span class="chip"><input type="color" value="${c.color}" onchange="editarCat('${c.id}','color',this.value)" style="width:28px;height:28px;border:none;background:none;padding:0"><input type="text" value="${esc(c.nombre)}" onchange="editarCat('${c.id}','nombre',this.value)" style="width:160px;padding:6px 8px">
+        <select onchange="editarCat('${c.id}','lugar',this.value)" style="padding:6px 8px" title="Dónde se repone">${Object.entries(LUGARES).map(([k,l])=>`<option value="${k}" ${lugarDe(c)===k?'selected':''}>${l.ic} ${l.nombre}</option>`).join('')}</select>
         ${conf.productos.some(p=>p.cat===c.id)?'':`<button class="bt p r" onclick="borrarCat('${c.id}')">✕</button>`}</span>`).join('')}
       <button class="bt" onclick="nuevaCat()">＋ Categoría</button></div>
-      <p class="nota" style="margin-top:8px">Solo se puede borrar una categoría vacía. Para vaciarla, cambia la categoría de sus productos con ✎.</p>
+      <p class="nota" style="margin-top:8px">El desplegable indica dónde se repone esa categoría al cerrar la caja. Solo se puede borrar una categoría vacía. Para vaciarla, cambia la categoría de sus productos con ✎.</p>
     </details>`;
 }
 function vCartaMantenerFoco(el){ const pos=el.selectionStart; vCarta(); const b=$('busca'); b.focus(); b.setSelectionRange(pos,pos); }
@@ -945,6 +998,72 @@ function guardarEdicion(){
 function editarCat(id, campo, val){ const c=conf.cats.find(x=>x.id===id); if(campo==='nombre' && !val.trim()) return vCarta(); c[campo]=campo==='nombre'?val.trim():val; guardarConf(); vCarta(); $('bo').querySelector('details').open=true; }
 function nuevaCat(){ conf.cats.push({id:'c'+Date.now(), nombre:'Nueva categoría', color:'#64748b'}); guardarConf(); vCarta(); $('bo').querySelector('details').open=true; }
 function borrarCat(id){ conf.cats = conf.cats.filter(c=>c.id!==id); guardarConf(); vCarta(); $('bo').querySelector('details').open=true; }
+
+/* ---------------- Reponer ---------------- */
+const LUGARES = {
+  nevera:    {nombre:'Nevera',     ic:'🧊'},
+  vitrina:   {nombre:'Vitrina',    ic:'🍰'},
+  estanteria:{nombre:'Estantería', ic:'🗄️'},
+  no:        {nombre:'No se repone', ic:'—'}
+};
+function lugarDe(c){
+  if(c.lugar) return c.lugar;
+  const n = norm(c.nombre);
+  if(/fria|refresco|nevera/.test(n)) return 'nevera';
+  if(/pasteler|bocadillo|pulga|comida|dulce/.test(n)) return 'vitrina';
+  if(/snack|chuche|golosina/.test(n)) return 'estanteria';
+  return 'no';
+}
+let repDia = null, repTrasCierre = false, repHechos = new Set();
+function listaReponer(dia){
+  const cuenta = {};
+  ventas.filter(v=>v.dia===dia && !v.anulada).forEach(v=>v.lineas.forEach(l=>{
+    const p = prodDe(l.id);
+    const k = p ? p.id : 'n:'+l.nombre;
+    cuenta[k] = cuenta[k] || {k, p, nombre:p?p.nombre:l.nombre, catNombre:l.cat, cant:0};
+    cuenta[k].cant += l.cant;
+  }));
+  const grupos = {};
+  Object.values(cuenta).forEach(x=>{
+    const cat = x.p ? catDe(x.p.cat) : (conf.cats.find(c=>c.nombre===x.catNombre) || {nombre:x.catNombre||''});
+    const lg = lugarDe(cat); if(lg==='no') return;
+    (grupos[lg] = grupos[lg] || []).push(x);
+  });
+  Object.values(grupos).forEach(g=>g.sort((a,b)=>b.cant-a.cant));
+  return grupos;
+}
+function verReponer(dia, trasCierre){
+  repDia = dia; repTrasCierre = trasCierre; repHechos = new Set();
+  pantalla('reponer'); pintarReponer();
+  const g = listaReponer(dia); const n = Object.values(g).flat().length;
+  decir(n ? 'Hay que reponer '+n+(n===1?' producto':' productos')+'. Toca cada uno cuando lo hayas puesto.' : 'No hay nada que reponer.');
+}
+function pintarReponer(){
+  const g = listaReponer(repDia);
+  $('repFecha').textContent = fechaES(repDia);
+  const orden = ['nevera','vitrina','estanteria'].filter(k=>g[k]);
+  const total = orden.reduce((s,k)=>s+g[k].length,0);
+  $('repCuerpo').innerHTML = orden.length ? orden.map(k=>`
+    <div class="rep-lugar"><h2><span>${LUGARES[k].ic}</span>${LUGARES[k].nombre}</h2>
+      <div class="rep-items">${g[k].map(x=>`
+        <div class="rep-item ${repHechos.has(x.k)?'hecho':''}" onclick="marcarRep('${esc(x.k)}', ${x.cant}, '${esc(x.nombre).replace(/'/g,'&#39;')}')">
+          ${x.p?imagen(x.p):icono(iconoAuto(x.nombre)||'🍽️')}
+          <div class="cant">${x.cant}</div>
+          <div class="nm">${esc(x.nombre)}</div>
+        </div>`).join('')}</div></div>`).join('') : '<div class="rep-vacio">✔ No hay nada que reponer.</div>';
+  $('repCuenta').textContent = total ? `Repuesto: ${repHechos.size} de ${total}` : '';
+  $('repFin').textContent = repTrasCierre ? '✔ Todo repuesto' : '◀ Volver';
+}
+function marcarRep(k, cant, nombre){
+  if(repHechos.has(k)) repHechos.delete(k); else { repHechos.add(k); decir(cant+' '+nombre+'. Hecho.'); }
+  pintarReponer();
+  const total = Object.values(listaReponer(repDia)).flat().length;
+  if(total && repHechos.size===total) decir('¡Muy bien! Todo repuesto.');
+}
+function finReponer(){
+  if(repTrasCierre) pantalla('cerrada');
+  else { pantalla('profe'); if(cajaAbierta() && repDia===hoy()) abrirBO('caja'); else vistaCierre(repDia); }
+}
 
 /* ---------------- Historial ---------------- */
 function vHistorial(){
