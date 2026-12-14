@@ -1896,8 +1896,13 @@ const isFlex=ses=>!!ses&&ses.date>=FLEX_A&&ses.date<=FLEX_B;
 const flexOn=()=>todayISO()>=FLEX_A&&todayISO()<=FLEX_B;
 function flexOpen(m,ses){if(!flexOn())return false;if(sessStatus(ses)!=='todo')return true;
   const first=allSessions(m).find(x=>isFlex(x)&&sessStatus(x)!=='done');return !!first&&first.id===ses.id;}
-const sesOpen=(m,ses)=>triOn(sesTri(m,ses))&&((isFlex(ses)&&flexOn())?flexOpen(m,ses):(dayOpen(ses.date)&&hourOpen(ses)));
-const sesLock=ses=>{const tx=(isFlex(ses)&&flexOn())?'Primero termina la anterior':dayOpen(ses.date)&&sesToday(ses)?'Se abre a las '+(()=>{const k=tMin(ses.t0)-5;return Math.floor(k/60)+':'+String(k%60).padStart(2,'0');})():'Se abre el '+longISO(ses.date);return h('button',{class:'btn ghost',type:'button',disabled:true,'aria-label':'Cerrada. '+tx},gl('lock'),tx);};
+function semOpen(m,ses){if(!wkGate())return true;const iso=todayISO();
+  if(ses.date>iso)return false;if(ses.date===iso&&nowMin()<tMin(ses.t0)-5)return false;
+  if(sessStatus(ses)!=='todo')return true;
+  const first=allSessions(m).find(x=>x.sem&&!x.free&&x.date<=iso&&sessStatus(x)!=='done');
+  if(ses.free)return true;   /* el repaso libre no bloquea nada */return !!first&&first.id===ses.id;}
+const sesOpen=(m,ses)=>triOn(sesTri(m,ses))&&(ses.sem?semOpen(m,ses):(isFlex(ses)&&flexOn())?flexOpen(m,ses):(dayOpen(ses.date)&&hourOpen(ses)));
+const sesLock=ses=>{const tx=ses.sem?(ses.date<todayISO()||(ses.date===todayISO()&&nowMin()>=tMin(ses.t0)-5)?'Primero termina la anterior':'Se abre el '+longISO(ses.date)+' a las '+hhmm(tMin(ses.t0)-5)):(isFlex(ses)&&flexOn())?'Primero termina la anterior':dayOpen(ses.date)&&sesToday(ses)?'Se abre a las '+(()=>{const k=tMin(ses.t0)-5;return Math.floor(k/60)+':'+String(k%60).padStart(2,'0');})():'Se abre el '+longISO(ses.date);return h('button',{class:'btn ghost',type:'button',disabled:true,'aria-label':'Cerrada. '+tx},gl('lock'),tx);};
 function simLocked(sm){const us=UNITS.filter(u=>sm.mods.includes(u.mod.id)&&sm.units.includes(u.key));return us.length>0&&us.every(u=>!unitOn(u));}
 
 /* ================= utilidades ================= */
@@ -6205,7 +6210,7 @@ const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
 const fmtDM=d=>pad2(d.getDate())+'/'+pad2(d.getMonth()+1);
 const dlong=d=>d.getDate()+' '+MONTHS[d.getMonth()];
 const PLAN_START_DEF='2026-10-26';
-const weekTarget=m=>TT.W[m.id].length*TT.MIN*60;   /* segundos de trabajo previstos por semana */
+const weekTarget=m=>{if(typeof SEMW_A!=='undefined'&&semOn()){const r=semWeek().find(z=>z.m===m);return Math.max(20,(r?r.x.mins:40))*60;}return TT.W[m.id].length*TT.MIN*60;};   /* segundos de trabajo previstos por semana */
 const sumMins=a=>a.reduce((x,y)=>x+(y.mins||0),0);
 
 /* ---------- calendario: huecos del horario ---------- */
@@ -6542,6 +6547,13 @@ function freeSession(m,slot,k,prev){
 }
 /* v17.16: semana de Mercabásica (30/11-04/12): huecos sin cuadernillo y repasos que se quitan para no pasar nada a enero */
 const SEM_X=new Set(["apb@2026-12-01#1", "apb@2026-12-01#2", "sbr@2026-12-01#5", "a4e@2026-12-02#5", "sbr@2026-12-02#2", "sbr@2026-12-02#4", "apb@2026-12-03#1", "sbr@2026-12-03#2", "sbr@2026-12-03#3", "a4e@2026-12-04#4", "apb@2026-12-04#1"]),SEM_DROP={"a4e": ["a4e:L14", "a4e:L15", "a4e:L17"], "apb": ["apb:L29", "apb:L33", "apb:L34", "apb:L36", "apb:L40", "apb:L41", "apb:L42"], "sbr": ["sbr:L29", "sbr:L32", "sbr:L35", "sbr:L37", "sbr:L42", "sbr:L43", "sbr:L44"]},SEM_FREE=["2026-12-21", "2026-12-22"];
+/* v17.18: cafetería abierta (desde el 14/12/2026): cuadernillo solo martes y miércoles de 13:05 a 14:00, una sesión por módulo y semana */
+const SEMW_A='2026-12-14',SEMW_FIN='2027-04-25',SEMW_DAYS={"a4e": 1, "apb": 2, "sbr": 3},SEMW_T0='13:05',SEMW_T1='14:00',SEMW_PER=5,SEMW_BUD=30,SEMW_MAX=38,SEMW_EXTRA={"a4e": {"dia": 3, "per": 4, "semanas": ["2027-01-11", "2027-01-18", "2027-01-25", "2027-02-01", "2027-02-08"]}};   /* horas de más de un módulo algunas semanas */
+const semOn=()=>todayISO()>=SEMW_A;
+const semCur=x=>!!x&&!!x.sem&&mondayISO(x.date)>=mondayISO(todayISO());   /* sesión de esta semana (o de una futura): aún no es atrasada */
+function semDay(mon,nod,fb,mid){const ds=[SEMW_DAYS[mid]||2,...[1,2,3,4,5].filter(d=>d!==(SEMW_DAYS[mid]||2))];for(const d of ds){const iso=addDaysISO(mon,d-1);if(!nod.has(iso)&&!DIAS.some(z=>iso>=z.a&&iso<=z.b))return iso;}return fb;}
+/* lo esencial de una lección: las fichas y el primer juego de cada ficha (niveles 1 y 2) */
+function semCore(l,gUsed){return l.items.filter(it=>!it.rep&&(it.t==='pages'||(it.t==='game'&&(it.lv||[]).includes(1)&&!gUsed.has(it.u))));}
 function planOf(m){
   const c=PLANS[m.id];if(c&&c.v===PLANV)return c;
   const L=lessonsOf(m),E=effCal(m),cf=cfg(),start=E.start;
@@ -6549,8 +6561,59 @@ function planOf(m){
   let ptr=(cf.ptr||{})[m.id];ptr=ptr==null?p0:Math.max(0,Math.min(L.length,ptr|0));
   const calm=(cf.cal||{})[m.id]||{},notes=(cf.notes||{})[m.id]||{};
   const slots=[],sess=[],used={};let li=ptr,fr=0;
+  const nodS=new Set([...FESTIVOS,...(cf.nodays||[])]),semWk={},semNC={},gUsed=new Set();let semBud=null;
+  /* la preparación de un día de centro va en la última semana con cuadernillo antes de ese día */
+  E.slots.forEach(s=>{if(s.date<SEMW_A||!E.reserved[s.key])return;const k=E.reserved[s.key],D=DIA_BY[k];let mon=mondayISO(s.date);
+    if(D){mon=mondayISO(D.a);for(let i=0;i<3&&!(semDay(mon,nodS,'',m.id)&&semDay(mon,nodS,'',m.id)<D.a&&semDay(mon,nodS,'',m.id)>=SEMW_A);i++)mon=addDaysISO(mon,-7);}
+    if(!semNC[mon])semNC[mon]=k;});
   /* marcas del cuaderno de aula en cada hueco: «x» no se dio · «r» la repetimos · «jN» desde aquí toca la lección N */
   E.slots.forEach(s=>{
+    if(s.date>=SEMW_A){   /* v17.18: una sola sesión por semana con lo esencial de las lecciones que tocan */
+      const mon=mondayISO(s.date);
+      if(s.date>SEMW_FIN)return;   /* después: prácticas en empresa */
+      if(semWk[mon]||s.dia||calm[s.key]==='x'||SEM_X.has(m.id+'@'+s.key))return;
+      semWk[mon]=1;
+      const day=semDay(mon,nodS,s.date,m.id),ex=SEMW_EXTRA[m.id]||{},parts=[{day,per:SEMW_PER,suf:''}];
+      if((ex.semanas||[]).includes(mon)){const d2=addDaysISO(mon,ex.dia-1);if(!nodS.has(d2)&&d2>=SEMW_A)parts.push({day:d2,per:ex.per,suf:'b'});}
+      parts.sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:x.per-y.per);
+      parts.forEach((pt,pi)=>{
+      const sl=Object.assign({},s,{date:pt.day,dow:dowOf(pt.day),per:pt.per,key:'S'+mon+pt.suf,sh:false});
+      const rec=Object.assign({},sl,{mark:'',note:'',state:'plan',sess:null}),prev=li>0?L[li-1]:null;
+      let se;
+      if(SEM_FREE.some(d=>mondayISO(d)===mon)){se=freeSession(m,sl,fr++,prev);rec.state='free';}
+      else{
+        const items=[],names=[];let total=0,tp=0,lastU=null,first=null;
+        const nc=pi===0?semNC[mon]:null;
+        if(nc){const u=UBY[m.id+':'+nc];if(u){stageItems(u,new Set()).filter(it=>it.t==='pages').forEach(it=>{items.push(it);total+=it.mins;tp+=it.mins;});{const D=DIA_BY[nc];names.push(D?'Preparamos '+D.n+' ('+fmtDMiso(D.a)+')':u.title);}}}
+        const dr=SEM_DROP[m.id]||[];
+        if(semBud==null){   /* ritmo: lo esencial que queda repartido entre las semanas que quedan, para acabar con el curso */
+          const wks=new Set(),g2=new Set();let tot=0;
+          E.slots.forEach(z=>{if(z.date<SEMW_A||z.date>SEMW_FIN||z.dia||calm[z.key]==='x')return;const mn=mondayISO(z.date);if(!SEM_FREE.some(d=>mondayISO(d)===mn))wks.add(mn);});
+          ((SEMW_EXTRA[m.id]||{}).semanas||[]).forEach(w=>wks.add(w+'b'));
+          for(let j=li;j<L.length;j++){if(dr.includes(L[j].id))continue;semCore(L[j],g2).forEach(it=>{if(it.t==='pages')tot+=it.mins;});}
+          Object.keys(semNC).forEach(k=>{if(k<=SEMW_FIN)tot+=8;});
+          semBud=Math.max(SEMW_BUD,Math.ceil(tot/Math.max(1,wks.size)));
+        }
+        while(li<L.length){
+          const l=L[li];if(dr.includes(l.id)){li++;continue;}
+          const core=semCore(l,gUsed),pg=core.filter(x=>x.t==='pages'),cp=sumMins(pg);
+          if(!core.length){li++;continue;}
+          const newU=l.u!==lastU,learn=core.some(x=>x.k==='learn');
+          if(items.length&&pg.length&&(tp+cp>Math.min(SEMW_MAX,semBud+6)||(newU&&learn&&tp>=semBud-8)))break;
+          /* fichas siempre; el juego solo si cabe en la hora */
+          core.forEach(it=>{if(it.t==='game'){if(total+it.mins>SEMW_MAX)return;gUsed.add(it.u);}else tp+=it.mins;items.push(it);total+=it.mins;});
+          if(newU){const u=UBY[l.u];if(u)names.push(u.kind==='aae'?'AAE '+u.lab2+' · '+u.title:u.title);}
+          lastU=l.u;if(!first)first=l;li++;
+        }
+        if(!items.length){se=freeSession(m,sl,fr++,prev);rec.state='free';}
+        else se=mkSession(m,m.id+':S'+mon+pt.suf,sl,{kind:'sem',sem:true,u:(first||prev||{}).u||items[0].u,ut:(first||{}).ut||s.ut,aae:(first||{}).aae||null,items,
+          title:names.join(' + ')||'Sesión de la semana',recent:((first&&first.recent)||(prev&&prev.recent)||[])});
+      }
+      se.sem=true;se.t0=TT.PER[pt.per][0];se.t1=TT.PER[pt.per][1];
+      rec.sess=se;sess.push(se);slots.push(rec);
+      });
+      return;
+    }
     const mk=calm[s.key]||'';
     const rec=Object.assign({},s,{mark:mk,note:notes[s.key]||'',state:'',sess:null});
     if(s.dia){rec.state='dia';rec.dia=DIA_BY[s.dia];}
@@ -6976,18 +7039,18 @@ VIEWS.gender=()=>{
 
 /* ---------- inicio ---------- */
 const sesLabelBtn=st=>st==='doing'?'Seguir la sesión':st==='done'?'Repetir la sesión':'Empezar la sesión';
-function lateOf(m){const iso=todayISO();return allSessions(m).filter(x=>x.date<iso&&!isFlex(x)&&sessStatus(x)!=='done');}
+function lateOf(m){const iso=todayISO();return allSessions(m).filter(x=>x.date<iso&&!isFlex(x)&&!semCur(x)&&!(x.sem&&x.free)&&sessStatus(x)!=='done');}
 function modCard(m){
   const s=S(),pl=planOf(m),nx=nextSession(m),P=modProgress(m),iso=todayISO();
   const secs=weekSecs(s,m.id,mondayOf(TODAY())),ss=pl.sess,dn=ss.filter(x=>sessStatus(x)==='done').length;
-  const st=nx?sessStatus(nx):'done',late=nx&&nx.date<iso&&!isFlex(nx);
+  const st=nx?sessStatus(nx):'done',late=nx&&nx.date<iso&&!isFlex(nx)&&!semCur(nx);
   return h('div',{class:'mcard m-'+m.id,role:'group','aria-label':m.name},
     tile(m.ic,'lg'),
     h('div',{style:'min-width:0'},
       h('span',{class:'lab acc'},m.code),
       h('h3',null,m.name),
       wmeter(secs,m),
-      h('div',{class:'mc-line'},h('span',null,TT.W[m.id].length+' horas a la semana'),h('span',null,'Sesiones hechas: '+dn+' de '+ss.length),h('span',null,'Actividades: '+P.d+' de '+P.t)),
+      h('div',{class:'mc-line'},h('span',null,semOn()?'1 sesión a la semana':TT.W[m.id].length+' horas a la semana'),h('span',null,'Sesiones hechas: '+dn+' de '+ss.length),h('span',null,'Actividades: '+P.d+' de '+P.t)),
       nx?h('p',{class:'sub',style:'margin:8px 0 0;font-weight:700'},(st==='doing'?'Sigue con: ':late?'Atrasada: ':'Te toca: ')+((isFlex(nx)&&flexOn())?'':whenShort(nx)+' · ')+nx.title):null,
       h('div',{class:'actions',style:'margin-top:12px'},
         nx?(sesOpen(m,nx)?h('button',{class:'btn primary',type:'button',onclick:()=>go({name:'session',mod:m.id,sid:nx.id})},gl('play'),sesLabelBtn(st)):sesLock(nx)):null,
@@ -7034,7 +7097,30 @@ function flexBlock(){
     h('p',{class:'note'},'Estos días trabajamos en la cafetería. Cuando estés en el aula, haz la siguiente sesión del módulo que te diga el profe.'),
     h('div',{class:'dayrows'},rows));
 }
+/* v17.18: en Inicio, la sesión de esta semana de cada módulo (o la que quede de antes) */
+function semWeek(iso){const mon=mondayISO(iso||todayISO());return MODS.map(m=>({m,x:allSessions(m).find(z=>z.sem&&mondayISO(z.date)===mon)||null})).filter(r=>r.x);}
+function semBlock(){
+  const iso=todayISO(),sun=addDaysISO(mondayISO(iso),6);
+  const rows=MODS.map(m=>{
+    const all=allSessions(m).filter(x=>x.sem),cur=all.find(x=>mondayISO(x.date)===mondayISO(iso)),nx=all.find(x=>x.date<=sun&&sessStatus(x)!=='done'&&!(x.free&&!semCur(x)));
+    if(!cur&&!nx)return null;
+    const x=nx||cur,st=sessStatus(x),open=sesOpen(m,x),old=nx&&!semCur(nx);
+    return h('div',{class:'dayrow m-'+m.id+(nx?'':' done')},
+      h('div',{class:'dr-t'},h('b',null,'M'+m.n),h('small',null,m.short)),
+      tile(m.ic,'sm'),
+      h('div',{class:'dr-b'},nx?[h('b',null,x.title),h('small',null,(old?'Te quedó de antes · ':cap(TT.DAYS[x.dow])+' · ')+'unos '+x.mins+' min')]:[h('b',null,'¡Hecha!'),h('small',null,x.title)]),
+      !nx?h('span',{class:'pill ok'},'Hecha'):open?h('button',{class:'btn primary sm',type:'button',onclick:()=>go({name:'session',mod:m.id,sid:x.id})},gl('play'),sesLabelBtn(st)):sesLock(x));
+  }).filter(Boolean);
+  if(!rows.length){
+    const nd=MODS.map(m=>(allSessions(m).find(x=>x.sem&&x.date>sun)||{}).date).filter(Boolean).sort()[0];
+    return h('section',{class:'today'},h('h2',{class:'sec'},'Esta semana no hay cuadernillo'),h('p',{class:'note'},nd?'Volvemos el '+longISO(nd)+'.':'Puedes repasar en cada módulo.'));
+  }
+  return h('section',{class:'today'},h('h2',{class:'sec'},'Tus sesiones de esta semana'),
+    h('p',{class:'note'},'Ahora trabajamos en la cafetería. El cuadernillo es a última hora: lunes, Prevención; martes, Aprovisionamiento; miércoles, Servicio.'+MODS.map(m=>{const two=allSessions(m).filter(x=>x.sem&&!x.free&&mondayISO(x.date)===mondayISO(iso));return two.length>1?' Esta semana hay otra sesión de '+m.short+' el '+TT.DAYS[two[1].dow]+' a las '+two[1].t0+'.':'';}).join('')),
+    h('div',{class:'dayrows'},rows));
+}
 function todayBlock(){
+  if(semOn())return semBlock();
   if(flexOn())return flexBlock();
   const iso=todayISO(),rows=dayRows(iso);
   if(rows.length)return h('section',{class:'today'},h('h2',{class:'sec'},'Hoy · '+longISO(iso)),h('div',{class:'dayrows'},rows));
@@ -7089,7 +7175,7 @@ VIEWS.home=()=>{
   shell(h('main',null,
     h('section',{class:'hero'},h('span',{class:'eyebrow'},cap(t.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}))),
       h('h1',null,'Hola, '+store.last),
-      h('p',null,'Cada hora de clase es una sesión: saludamos, repasamos la norma de seguridad, practicamos con fichas, juegos y taller virtual, y terminamos recogiendo.'),
+      h('p',null,semOn()?'Ahora vamos a la cafetería. El cuadernillo es a última hora: lunes, Prevención; martes, Aprovisionamiento; miércoles, Servicio.':'Cada hora de clase es una sesión: saludamos, repasamos la norma de seguridad, practicamos con fichas, juegos y taller virtual, y terminamos recogiendo.'),
       canSpeak&&S().g?h('p',{class:'voiceline'},'Mi voz: de '+vozNom(voiceG())+' ',h('button',{class:'linkbtn',type:'button',onclick:()=>go({name:'gender'})},'Cambiar'),voiceStat()):null),
     grantBlock(),todayBlock(),lateBlock(),
     playOn()?playBlock():null,
@@ -7129,7 +7215,7 @@ function tabPlan(m){
   const bar=h('div',{class:'weeks',role:'group','aria-label':'Semanas del curso'},pl.weeks.map(x=>
     h('button',{type:'button',class:(x.i===wi?'cur':'')+(x.i===nowI?' now':'')+(wDone(x)?' wdone':'')+(triOn(weekTri(m,x))&&isoOpen(x.mon)?'':' tri-off'),'aria-pressed':String(x.i===wi),'aria-label':triOn(weekTri(m,x))&&isoOpen(x.mon)?(wDone(x)?'Semana '+(x.i+1)+', terminada':null):'Semana '+(x.i+1)+', cerrada',
       onclick:()=>go({name:'mod',mod:m.id,tab:'plan',week:x.i},true)},
-      h('span',null,wDone(x)?gl('check'):null,'Semana '+(x.i+1)),h('span',{class:'wd'},(([a,b])=>a===b?fmtDMiso(a):fmtDMiso(a)+' – '+fmtDMiso(b))(weekSpan(x))),h('small',null,x.sess.length+' sesiones'))));
+      h('span',null,wDone(x)?gl('check'):null,'Semana '+(x.i+1)),h('span',{class:'wd'},(([a,b])=>a===b?fmtDMiso(a):fmtDMiso(a)+' – '+fmtDMiso(b))(weekSpan(x))),h('small',null,x.sess.length===1?'1 sesión':x.sess.length+' sesiones'))));
   const wt=weekTri(m,w);
   if(!triOn(wt)){
     const T=m.tris.find(t=>t.n===wt);
@@ -7150,7 +7236,7 @@ function tabPlan(m){
   const done=w.sess.filter(x=>sessStatus(x)==='done').length;
   const mins=w.sess.reduce((a,x)=>a+x.mins+ROUT_MIN,0);
   return h('section',null,
-    h('p',{class:'note'},'Cada hora de clase es una sesión, con su día y su hora. Si vais más deprisa o más despacio, el profe ajusta el plan. Puedes mirar otras semanas.'),
+    h('p',{class:'note'},semOn()?'Desde que abrimos la cafetería, hay una sesión por semana, a última hora. Puedes mirar otras semanas.':'Cada hora de clase es una sesión, con su día y su hora. Si vais más deprisa o más despacio, el profe ajusta el plan. Puedes mirar otras semanas.'),
     bar,
     h('div',{class:'grp'},h('h2',null,'Semana '+(wi+1)+' · '+weekRange(w)),ut?h('small',null,m.utp+ut.k+' · '+ut.n):null),
     h('div',{class:'row',style:'margin-bottom:14px'},wmeter(weekSecs(s,m.id,isoD(w.mon)),m),h('span',{class:'pill'},w.sess.length+' sesiones · '+fmtDur(mins*60)),h('span',{class:'pill'+(w.sess.length&&done===w.sess.length?' ok':'')},'Hechas: '+done+' de '+w.sess.length)),
@@ -7161,8 +7247,8 @@ function sessCard(m,ses,nx){
   const aae=ses.aae&&aaeData(m,ses.aae);
   return h('article',{class:'sess'+(st==='done'?' done':'')+(isNext?' next':'')},
     h('div',{class:'sess-h'},h('h3',null,'Sesión '+ses.n+' · '+ses.title),
-      st==='done'?h('span',{class:'pill ok'},'Hecha'):st==='doing'?h('span',{class:'pill warn'},'Empezada'):ses.date===iso?h('span',{class:'pill warn'},'Hoy'):(ses.date<iso&&!isFlex(ses))?h('span',{class:'pill warn'},'Atrasada'):(isFlex(ses)&&flexOn()&&ses.date<=iso)?h('span',{class:'pill'},'Pendiente'):isNext?h('span',{class:'pill warn'},'Te toca'):null,
-      h('span',{class:'min'},(ses.mins+ROUT_MIN)+' min')),
+      st==='done'?h('span',{class:'pill ok'},'Hecha'):st==='doing'?h('span',{class:'pill warn'},'Empezada'):(ses.sem&&semCur(ses)&&ses.date<=iso)?h('span',{class:'pill warn'},'Esta semana'):ses.date===iso?h('span',{class:'pill warn'},'Hoy'):(ses.date<iso&&!isFlex(ses))?h('span',{class:'pill warn'},'Atrasada'):(isFlex(ses)&&flexOn()&&ses.date<=iso)?h('span',{class:'pill'},'Pendiente'):isNext?h('span',{class:'pill warn'},'Te toca'):null,
+      h('span',{class:'min'},(ses.sem?ses.mins:ses.mins+ROUT_MIN)+' min')),
     h('p',{class:'when'},whenLabel(ses)+' ('+ses.t0+' - '+ses.t1+')'+(aae?' · AAE '+aae.code:'')),
     h('div',{class:'agenda','aria-label':'Agenda de la sesión'},BLOQUES.map(b=>h('span',{class:'tile'+(rec.b&&rec.b[b.k]?' on':''),title:b.n,'aria-label':b.n},ic(b.ic)))),
     h('ul',null,ses.items.map((it,idx)=>h('li',{class:taskDone(ses.id,idx,it)?'done':''},it.title+' · '+it.mins+' min'+(it.rep?' (repaso)':'')))),
@@ -7721,7 +7807,8 @@ VIEWS.session=()=>{
 /* v17.13.3: el reto de un día se abre cuando están terminadas TODAS las sesiones de ese día (de todos los módulos).
    Si no da tiempo, el día de clase siguiente se puede hacer el de ayer y da propinas extra. w.rd guarda los días con reto hecho. */
 function daySess(iso){const L=[];MODS.forEach(m=>{try{todaySessions(m,iso).forEach(x=>L.push(x));}catch(e){}});return L;}
-function dayLeft(iso){if(iso>=FLEX_A&&iso<=FLEX_B){const R=(S()||{}).sess||{},any=Object.keys(R).some(k=>{const r=R[k];return r&&typeof r.done==='number'&&r.done>1e12&&isoOf(new Date(r.done))===iso;});return{n:1,left:any?0:1};}   /* v17.17: reto del día con una sesión hecha ese día */
+function dayLeft(iso){if(iso>=SEMW_A){const W=daySess(iso);return{n:W.length,left:W.filter(x=>sessStatus(x)!=='done').length};}   /* v17.18: reto con la sesión de ese día hecha */
+  if(iso>=FLEX_A&&iso<=FLEX_B){const R=(S()||{}).sess||{},any=Object.keys(R).some(k=>{const r=R[k];return r&&typeof r.done==='number'&&r.done>1e12&&isoOf(new Date(r.done))===iso;});return{n:1,left:any?0:1};}   /* v17.17: reto del día con una sesión hecha ese día */
   const L=daySess(iso);return{n:L.length,left:L.filter(x=>sessStatus(x)!=='done').length};}
 const dayDone=iso=>{const d=dayLeft(iso);return d.n>0&&d.left===0;};
 function prevClassDay(){const t=todayISO();let best='';MODS.forEach(m=>{allSessions(m).forEach(x=>{if(x.date<t&&x.date>best)best=x.date;});});return best;}
@@ -11273,7 +11360,7 @@ function firstAcc(st,m){
 }
 const levelOf=a=>(a.T<15||a.pct==null)?0:a.pct>=90?4:a.pct>=75?3:a.pct>=55?2:1;
 function sesProg(st,m){
-  const iso=todayISO(),due=allSessions(m).filter(x=>x.date<=iso&&!isFlex(x));
+  const iso=todayISO(),due=allSessions(m).filter(x=>x.date<=iso&&!isFlex(x)&&!semCur(x));
   const dn=due.filter(x=>(st.sess[x.id]||{}).done).length;
   const all=allSessions(m).filter(x=>(st.sess[x.id]||{}).done).length;
   return{due:due.length,done:dn,late:due.length-dn,all};
