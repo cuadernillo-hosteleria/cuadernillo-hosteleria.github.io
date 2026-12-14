@@ -341,7 +341,7 @@ details.cats-ed summary{cursor:pointer;font-weight:700;padding:6px 0;color:var(-
     <button data-v="alumnos">👥 Alumnos</button>
     <button data-v="ajustes">⚙️ Ajustes</button>
     <div class="esp"></div>
-    <div style="font-size:12px;color:#7d8a98;padding:0 6px 8px">Versión 6 · 14/12/2026</div>
+    <div style="font-size:12px;color:#7d8a98;padding:0 6px 8px">Versión 7 · 14/12/2026</div>
     <button class="salir" id="bSalir" onclick="salirBO()">Ir a la caja ▶</button>
   </nav>
   <main class="bo" id="bo"></main>
@@ -353,17 +353,9 @@ details.cats-ed summary{cursor:pointer;font-weight:700;padding:6px 0;color:var(-
 /* =====================================================================
    DATOS (se guardan en este navegador). Importes en céntimos.
    ===================================================================== */
-const CATS_INICIO = [
-  {id:'cal', nombre:'Bebidas calientes', color:'#8a5a2b'},
-  {id:'fri', nombre:'Bebidas frías',     color:'#1f6fb8'},
-  {id:'com', nombre:'Comida',            color:'#c2581f'},
-  {id:'pas', nombre:'Pastelería',        color:'#c2407a'},
-  {id:'sna', nombre:'Snacks',            color:'#7c3aed'}
-];
-const PROD_INICIO = [
-  ['Café solo','cal',100,'☕'],['Cortado','cal',110,'☕'],['Café con leche','cal',130,'☕'],['Infusión','cal',100,'🍵'],
-  ['Agua','fri',80,'💧'],['Zumo','fri',120,'🧃'],['Bocadillo','com',200,'🥖'],['Magdalena','pas',100,'🧁']
-];
+/* Carta de la cafetería (14/12/2026). Se carga sola en un aparato nuevo. */
+const CATS_INICIO = [{"id": "cal", "nombre": "Bebidas calientes", "color": "#8a5a2b"}, {"id": "fri", "nombre": "Bebidas frías", "color": "#1f6fb8"}, {"id": "com", "nombre": "Bocadillos & Pulguitas", "color": "#c2581f"}, {"id": "dul", "nombre": "Pastelería", "color": "#c2407a"}, {"id": "c1797271301723", "nombre": "Snacks", "color": "#7c3aed"}];
+const PROD_INICIO = [{"id": "p0", "nombre": "Café solo", "cat": "cal", "precio": 100, "emoji": "☕", "hoy": true, "picto": null}, {"id": "p1", "nombre": "Cortado", "cat": "cal", "precio": 100, "emoji": "☕", "hoy": true, "picto": null}, {"id": "p2", "nombre": "Café con leche", "cat": "cal", "precio": 150, "emoji": "☕", "hoy": true, "picto": null}, {"id": "p3", "nombre": "Infusión", "cat": "cal", "precio": 150, "emoji": "🍵", "hoy": true, "picto": null}, {"id": "p4", "nombre": "Agua", "cat": "fri", "precio": 80, "emoji": "svg:botella", "hoy": true, "picto": null}, {"id": "p5", "nombre": "Zumo", "cat": "fri", "precio": 120, "emoji": "🧃", "hoy": true, "picto": null}, {"id": "p6", "nombre": "Bocadillo", "cat": "com", "precio": 200, "emoji": "🥖", "hoy": true, "picto": null}, {"id": "p7", "nombre": "Pasteleria", "cat": "dul", "precio": 150, "emoji": "🍰", "hoy": true, "picto": null}, {"id": "p1797271343840", "nombre": "Cookie choco / choco blanco", "cat": "dul", "precio": 150, "emoji": "🍪", "hoy": true, "picto": null}, {"id": "p1797271421763", "nombre": "Palmera", "cat": "dul", "precio": 100, "emoji": "🥐", "hoy": true, "picto": null}, {"id": "p1797271436100", "nombre": "Arbol Brownie", "cat": "dul", "precio": 100, "emoji": "🍰", "hoy": true, "picto": null}, {"id": "p1797271454294", "nombre": "Brownie & Mousse", "cat": "dul", "precio": 100, "emoji": "🍰", "hoy": true, "picto": null}, {"id": "p1797271467527", "nombre": "Tarta Sacher", "cat": "dul", "precio": 150, "emoji": "🍰", "hoy": true, "picto": null}, {"id": "p1797271501068", "nombre": "Tarta Santiago", "cat": "dul", "precio": 150, "emoji": "🍰", "hoy": true, "picto": null}, {"id": "p1797271571102", "nombre": "Pulguita pata", "cat": "com", "precio": 150, "emoji": "🥖", "hoy": true, "picto": null}, {"id": "p1797271607384", "nombre": "Galletas de navidad", "cat": "dul", "precio": 100, "emoji": "🍪", "hoy": true, "picto": null}, {"id": "p1797271630685", "nombre": "Refresco", "cat": "fri", "precio": 130, "emoji": "svg:lata", "hoy": true, "picto": null}, {"id": "p1797271643605", "nombre": "Gatorade", "cat": "fri", "precio": 150, "emoji": "svg:refresco", "hoy": true, "picto": null}, {"id": "p1797271667159", "nombre": "Papas Fritas", "cat": "c1797271301723", "precio": 100, "emoji": "svg:papas", "hoy": true, "picto": null}, {"id": "p1797271690326", "nombre": "Roscas", "cat": "c1797271301723", "precio": 80, "emoji": "🥨", "hoy": true, "picto": null}, {"id": "p1797271705925", "nombre": "Takis", "cat": "c1797271301723", "precio": 180, "emoji": "svg:papas", "hoy": true, "picto": null}, {"id": "p1797271718440", "nombre": "Golosinas", "cat": "c1797271301723", "precio": 150, "emoji": "🍬", "hoy": true, "picto": null}];
 const ALUMNOS_INICIO = [];   // los nombres se añaden en Profe → Alumnos y se quedan solo en este dispositivo
 /* Iconos propios para lo que no tiene emoji bueno */
 const SVGS = {
@@ -383,8 +375,8 @@ const REGLAS = [
   [/croissant|cruasan|napolitana|ensaimada|palmera|caracola|bolleria/, '🥐'], [/bizcocho|tarta|pastel|brownie|quesillo/, '🍰'],
   [/empanad|hojaldre/, '🥧'],
   [/barrita|kit ?kat|twix|mars|snickers|bounty|kinder|chocolatina/, 'svg:barrita'],
-  [/papa|patata|chips|doritos|ruffles|lays|cheetos|pringles|gusanito|nachos|risketos|matutano|snack/, 'svg:papas'],
-  [/palomita/, '🍿'], [/pretzel/, '🥨'], [/frutos secos|cacahuet|manis|millo tostado|almendra|pipa/, '🥜'],
+  [/takis|papa|patata|chips|doritos|ruffles|lays|cheetos|pringles|gusanito|nachos|risketos|matutano|snack/, 'svg:papas'],
+  [/palomita/, '🍿'], [/pretzel|rosca/, '🥨'], [/gatorade|powerade|isotonic|aquarade/, 'svg:refresco'], [/frutos secos|cacahuet|manis|millo tostado|almendra|pipa/, '🥜'],
   [/chuche|gominola|caramelo|golosina/, '🍬'], [/piruleta|chupa/, '🍭'], [/helado|polo/, '🍦'], [/yogur/, 'svg:yogur'],
   [/sandwich|mixto|tostada/, 'svg:sandwich'], [/bocadillo|bocata|baguette|pulga|montadito|\bpan\b/, '🥖'],
   [/perrito|hot ?dog|salchicha/, '🌭'], [/hamburgues/, '🍔'], [/pizza/, '🍕'], [/taco|wrap|burrito|fajita/, '🌮'],
@@ -397,7 +389,7 @@ const REGLAS = [
 ];
 const CAT_REGLAS = [
   [/cookie|galleta|magdalena|muffin|cupcake|donut|rosquilla|croissant|cruasan|napolitana|ensaimada|palmera|caracola|bolleria|bizcocho|tarta|pastel|brownie|quesillo/, 'pasteler'],
-  [/barrita|kit ?kat|twix|mars|snickers|kinder|chocolatina|papa|patata|chips|doritos|ruffles|lays|cheetos|pringles|nachos|palomita|frutos secos|cacahuet|manis|chuche|gominola|caramelo|golosina|piruleta/, 'snack'],
+  [/barrita|kit ?kat|twix|mars|snickers|kinder|chocolatina|takis|rosca|papa|patata|chips|doritos|ruffles|lays|cheetos|pringles|nachos|palomita|frutos secos|cacahuet|manis|chuche|gominola|caramelo|golosina|piruleta/, 'snack'],
   [/cafe|cortado|barraquito|infusi|\bte\b|manzanilla|poleo|cola ?cao|chocolate caliente/, 'caliente'],
   [/agua|zumo|jugo|batido|smoothie|granizado|lata|coca|fanta|sprite|aquarius|nestea|clipper|refresco|monster/, 'fria'],
   [/sandwich|mixto|bocadillo|bocata|perrito|pizza|hamburgues|empanad|tortilla|wrap|montadito/, 'comida|salado|bocadillo']
@@ -426,12 +418,13 @@ let conf = leer('tpv_conf', null);
 if(!conf){
   conf = {
     cats: CATS_INICIO,
-    productos: PROD_INICIO.map((p,i)=>({id:'p'+i, nombre:p[0], cat:p[1], precio:p[2], emoji:p[3], picto:null, hoy:true})),
+    productos: PROD_INICIO.map(p=>({...p})),
     alumnos: ALUMNOS_INICIO.map((n,i)=>({id:'a'+i, nombre:n})),
-    pin:'1234', voz:true, preciosRevisados:false
+    pin:'1234', voz:true, preciosRevisados:true, modo:'iconos'
   };
   guardar('tpv_conf', conf);
 }
+if(!conf.preciosRevisados){ conf.cats = CATS_INICIO.map(c=>({...c})); conf.productos = PROD_INICIO.map(p=>({...p})); conf.preciosRevisados = true; }
 if(!conf.modo) conf.modo = 'iconos';
 /* Pastelería: toda la bollería, cookies y dulces van juntos. Se comprueba cada vez que se abre. */
 (function juntarPasteleria(){
