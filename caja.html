@@ -160,6 +160,8 @@ input,select{font-family:inherit}
 #cerrada .estado{display:flex;align-items:center;gap:10px;color:#c9d3dd;font-size:20px}
 #cerrada .estado i{width:12px;height:12px;border-radius:50%;background:var(--rojo)}
 #cerrada .reloj2{font-size:18px;color:#9aa7b5}
+.nube{font-size:13px;color:#c9d3dd;background:rgba(255,255,255,.08);border-radius:20px;padding:6px 12px;white-space:nowrap}
+.nube.mal{background:#7f1d1d;color:#fff}
 .b-grande{background:var(--verde);color:#fff;font-size:22px;font-weight:700;padding:18px 40px;border-radius:14px;margin-top:10px}
 
 /* ---------------- back office ---------------- */
@@ -260,6 +262,7 @@ details.cats-ed summary{cursor:pointer;font-weight:700;padding:6px 0;color:var(-
   <h1>Cafetería</h1>
   <div class="estado"><i></i> Caja cerrada</div>
   <div class="reloj2" id="reloj2"></div>
+  <div class="nube" id="nube2"></div>
   <button class="b-grande" onclick="pedirPin(()=>abrirBO('caja'))">🔒 Entrar como profe</button>
 </section>
 
@@ -271,6 +274,7 @@ details.cats-ed summary{cursor:pointer;font-weight:700;padding:6px 0;color:var(-
     <div class="etq">Cobra</div>
     <div class="cajeros" id="cajeros"></div>
     <div class="esp"></div>
+    <div class="nube" id="nube1"></div>
     <div class="reloj" id="reloj"></div>
     <button class="btn-profe" onclick="pedirPin(()=>abrirBO('caja'))">🔒 Profe</button>
   </div>
@@ -373,7 +377,8 @@ details.cats-ed summary{cursor:pointer;font-weight:700;padding:6px 0;color:var(-
     <button data-v="alumnos">👥 Alumnos</button>
     <button data-v="ajustes">⚙️ Ajustes</button>
     <div class="esp"></div>
-    <div style="font-size:12px;color:#7d8a98;padding:0 6px 8px">Versión 8 · 14/12/2026</div>
+    <div class="nube" id="nube3" style="margin:0 6px 8px"></div>
+    <div style="font-size:12px;color:#7d8a98;padding:0 6px 8px">Versión 9 · 15/12/2026</div>
     <button class="salir" id="bSalir" onclick="salirBO()">Ir a la caja ▶</button>
   </nav>
   <main class="bo" id="bo"></main>
@@ -444,7 +449,7 @@ const iconoPorDefecto = (nombre, cat) => iconoAuto(nombre) || ICONO_CAT[cat] || 
 const COLOR_AV = ['#2563eb','#db2777','#7c3aed','#0891b2','#ea580c','#16a34a','#ca8a04','#dc2626','#4f46e5','#0d9488'];
 
 function leer(k,d){ try{ const v=JSON.parse(localStorage.getItem(k)); return v ?? d; }catch(e){ return d; } }
-function guardar(k,v){ localStorage.setItem(k, JSON.stringify(v)); }
+function guardar(k,v){ localStorage.setItem(k, JSON.stringify(v)); if(window.__nube) nubeCambio(k); }
 
 let conf = leer('tpv_conf', null);
 if(!conf){
@@ -680,7 +685,7 @@ function pintarCobro(hablar){
 function terminarVenta(){
   const t = totalTicket();
   ventas.push({
-    id: Date.now(), num: numTicket(), dia: hoy(), hora: horaAhora(),
+    id: Date.now(), m: Date.now(), num: numTicket(), dia: hoy(), hora: horaAhora(),
     cajero: sesion.activo, cajeroNombre: nombreAlumno(sesion.activo),
     lineas: Object.entries(ticket).filter(([id])=>prodDe(id)).map(([id,n])=>{ const p=prodDe(id); return {id, nombre:p.nombre, cat:catDe(p.cat).nombre, precio:p.precio, cant:n}; }),
     total: t, entregado: da, cambio: da-t
@@ -806,7 +811,7 @@ function cerrarCaja(){
   cierres = cierres.filter(x=>x.dia!==hoy());
   cierres.push({dia:hoy(), abre:sesion.hora, cierra:horaAhora(), fondo:sesion.fondo, vendido:r.total, tickets:r.vs.length, esperado, contado:c, descuadre:c-esperado});
   guardar('tpv_cierres', cierres);
-  sesion = null; localStorage.removeItem('tpv_sesion'); ticket = {};
+  sesion = null; localStorage.removeItem('tpv_sesion'); nubeCambio('tpv_sesion'); ticket = {};
   verReponer(hoy(), true);
 }
 
@@ -845,18 +850,18 @@ function tablaTickets(dia){
     ${todas.length?`<div class="fila no-imp" style="margin-top:12px"><button class="bt r" onclick="borrarDia('${dia}')">🗑 Borrar todas las ventas de este día</button><span class="nota">Para quitar las pruebas. No se puede deshacer.</span></div>`:''}</div>`;
 }
 function anular(id){
-  const v = ventas.find(x=>x.id===id); v.anulada=!v.anulada; guardar('tpv_ventas', ventas);
+  const v = ventas.find(x=>x.id===id); v.anulada=!v.anulada; v.m=Date.now(); guardar('tpv_ventas', ventas);
   tras(v.dia);
 }
 function borrarTicket(id){
   const v = ventas.find(x=>x.id===id);
   if(!confirm('¿Borrar del todo el ticket nº '+v.num+' ('+euros(v.total)+')? No se puede deshacer.')) return;
-  ventas = ventas.filter(x=>x.id!==id); guardar('tpv_ventas', ventas); tras(v.dia);
+  tumba([id]); ventas = ventas.filter(x=>x.id!==id); guardar('tpv_ventas', ventas); tras(v.dia);
 }
 function borrarDia(dia){
   const n = ventas.filter(v=>v.dia===dia).length;
   if(!confirm('¿Borrar las '+n+' ventas del '+fechaES(dia)+'? No se puede deshacer.')) return;
-  ventas = ventas.filter(v=>v.dia!==dia); guardar('tpv_ventas', ventas);
+  tumba(ventas.filter(v=>v.dia===dia).map(v=>v.id)); ventas = ventas.filter(v=>v.dia!==dia); guardar('tpv_ventas', ventas);
   if(!(cajaAbierta() && dia===hoy())) cierres = cierres.filter(c=>c.dia!==dia), guardar('tpv_cierres', cierres);
   tras(dia);
 }
@@ -1151,12 +1156,156 @@ function cargarCopia(f){
 }
 function borrarVentas(){
   if(!confirm('¿Borrar TODAS las ventas y cierres? Descarga antes una copia si la necesitas.')) return;
-  ventas=[]; cierres=[]; guardar('tpv_ventas',ventas); guardar('tpv_cierres',cierres); vAjustes();
+  tumba(ventas.map(v=>v.id)); ventas=[]; cierres=[]; guardar('tpv_ventas',ventas); guardar('tpv_cierres',cierres); vAjustes();
 }
+
+/* =====================================================================
+   NUBE: guarda todo en Firebase (el mismo proyecto que el cuadernillo), así no se pierde
+   aunque el ordenador del centro se borre al apagarse, y se ve igual en el PC y en la tablet.
+   Documentos: zz_caja (carta, alumnos, caja abierta, cierres) y zz_caja_v_AAAA-MM (ventas del mes).
+   ===================================================================== */
+const NUBE = {
+  key: 'AIzaSyD4XeGkLXn385I5Y1nXz0wr9LrUKp_vb4I',
+  url: 'https://firestore.googleapis.com/v1/projects/cuadernillos-1baeb/databases/(default)/documents/c_nhzj6mbq5fyan3t2khwz/'
+};
+const NB = {listo:false, ocupado:false, pendiente:false, timer:0, ok:0, err:'', primera:true};
+let estadoT = leer('tpv_estadoT', 0);
+let borradas = leer('tpv_borradas', []);
+let hashMes = leer('tpv_hashMes', {});
+const mesDe = dia => dia.slice(0,7);
+function tumba(ids){ borradas = [...new Set([...borradas, ...ids])]; localStorage.setItem('tpv_borradas', JSON.stringify(borradas)); }
+function hashTxt(t){ let h=0; for(let i=0;i<t.length;i++){ h=(h*31+t.charCodeAt(i))|0; } return t.length+':'+h; }
+function nubeCambio(k){
+  if(!NB.listo) return;
+  if(k==='tpv_conf'||k==='tpv_sesion'||k==='tpv_cierres'){ estadoT = Date.now(); localStorage.setItem('tpv_estadoT', estadoT); }
+  NB.pendiente = true; pintarNube();
+  clearTimeout(NB.timer); NB.timer = setTimeout(()=>sincronizar(), 1200);
+}
+async function fsPeticion(metodo, doc, cuerpo, ka){
+  const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), 12000);
+  try{
+    const o = {method:metodo, credentials:'omit', cache:'no-store', signal:ac.signal};
+    if(cuerpo){ o.body = JSON.stringify(cuerpo); o.headers = {'Content-Type':'application/json'}; if(ka && o.body.length<60000) o.keepalive = true; }
+    const r = await fetch(NUBE.url + encodeURIComponent(doc) + '?key=' + NUBE.key, o);
+    let j = null; try{ j = await r.json(); }catch(e){}
+    return {st:r.status, j};
+  }catch(e){ return {st:0}; }
+  finally{ clearTimeout(tm); }
+}
+async function fsLeer(doc){
+  const r = await fsPeticion('GET', doc);
+  if(r.st===404) return {ok:true, dato:null, t:0};
+  if(r.st!==200 || !r.j || !r.j.fields) throw new Error(r.st===0?'sin conexión':'error '+r.st);
+  const f = r.j.fields;
+  return {ok:true, dato:JSON.parse(f.d.stringValue), t:Number(f.t.integerValue)||0};
+}
+async function fsEscribir(doc, dato, t, ka){
+  const r = await fsPeticion('PATCH', doc, {fields:{e:{stringValue:'raw'}, d:{stringValue:JSON.stringify(dato)}, t:{integerValue:String(t)}}}, ka);
+  if(r.st!==200) throw new Error(r.st===0?'sin conexión':'error '+r.st);
+}
+function unirVentas(a, b){
+  const m = new Map();
+  [...a, ...b].forEach(v=>{ const x = m.get(v.id); if(!x || (v.m||0) > (x.m||0)) m.set(v.id, v); });
+  const fuera = new Set(borradas);
+  return [...m.values()].filter(v=>!fuera.has(v.id)).sort((x,y)=>x.id-y.id);
+}
+/* La primera vez que un equipo se conecta, lo que tenga (alumnos, productos, cierres) se suma a lo de la nube */
+function juntarPrimeraVez(rem){
+  const rc = rem.conf; let suma = false;
+  conf.alumnos.forEach(a=>{ if(!rc.alumnos.some(x=>norm(x.nombre)===norm(a.nombre))){ rc.alumnos.push(a); suma = true; } });
+  conf.cats.forEach(c=>{ if(!rc.cats.some(x=>x.id===c.id)) rc.cats.push(c); });
+  conf.productos.forEach(p=>{ if(!rc.productos.some(x=>norm(x.nombre)===norm(p.nombre))){ rc.productos.push(p); suma = true; } });
+  rem.cierres = rem.cierres || [];
+  cierres.forEach(c=>{ if(!rem.cierres.some(x=>x.dia===c.dia)){ rem.cierres.push(c); suma = true; } });
+  if(suma){ rem.subir = true; }
+}
+function mesesLocales(){ return [...new Set(ventas.map(v=>mesDe(v.dia)))]; }
+const estadoNube = () => ({conf, sesion: cajaAbierta()?sesion:null, cierres, meses:mesesLocales(), borradas:borradas.slice(-500)});
+async function sincronizar(){
+  if(NB.ocupado){ NB.otraVez = true; return; }
+  NB.ocupado = true; NB.otraVez = false; pintarNube();
+  try{
+    const e = await fsLeer('zz_caja');
+    let cambiado = false;
+    if(e.dato && e.dato.borradas) tumba(e.dato.borradas);
+    if(e.dato && e.t > estadoT){
+      if(!estadoT) juntarPrimeraVez(e.dato);   // primera vez en este equipo: no se pierde lo que ya tenía
+      conf = e.dato.conf; sesion = e.dato.sesion || null; cierres = e.dato.cierres || [];
+      estadoT = e.t;
+      localStorage.setItem('tpv_conf', JSON.stringify(conf)); localStorage.setItem('tpv_cierres', JSON.stringify(cierres));
+      if(sesion) localStorage.setItem('tpv_sesion', JSON.stringify(sesion)); else localStorage.removeItem('tpv_sesion');
+      localStorage.setItem('tpv_estadoT', estadoT);
+      if(e.dato.subir){ estadoT = Date.now(); localStorage.setItem('tpv_estadoT', estadoT); }
+      cambiado = true;
+    }
+    const meses = [...new Set([...(e.dato && e.dato.meses || []), ...mesesLocales()])].sort();
+    for(const mes of meses){
+      const r = await fsLeer('zz_caja_v_'+mes);
+      const remotas = r.dato ? r.dato.ventas : [];
+      if(r.dato && r.dato.borradas) tumba(r.dato.borradas);
+      const locales = ventas.filter(v=>mesDe(v.dia)===mes);
+      const unidas = unirVentas(remotas, locales);
+      const txt = JSON.stringify(unidas);
+      if(txt !== JSON.stringify(locales)){ ventas = [...ventas.filter(v=>mesDe(v.dia)!==mes), ...unidas]; cambiado = true; }
+      if(txt !== JSON.stringify(remotas) || hashMes[mes]!==hashTxt(txt)){
+        const ids = new Set(unidas.map(v=>v.id));
+        await fsEscribir('zz_caja_v_'+mes, {ventas:unidas, borradas:borradas.filter(id=>!ids.has(id)).slice(-500)}, Date.now());
+        hashMes[mes] = hashTxt(txt);
+      }
+    }
+    if(cambiado){ ventas.sort((x,y)=>x.id-y.id); localStorage.setItem('tpv_ventas', JSON.stringify(ventas)); }
+    localStorage.setItem('tpv_hashMes', JSON.stringify(hashMes));
+    if(!e.dato || estadoT > e.t){
+      if(!estadoT){ estadoT = Date.now(); localStorage.setItem('tpv_estadoT', estadoT); }
+      await fsEscribir('zz_caja', estadoNube(), estadoT);
+    }
+    NB.ok = Date.now(); NB.err = ''; NB.pendiente = false;
+    if(cambiado) refrescar();
+  }catch(err){
+    NB.err = String(err.message||err);
+  }finally{
+    NB.ocupado = false; NB.primera = false; pintarNube();
+    if(NB.otraVez) setTimeout(sincronizar, 500);
+  }
+}
+function pintarNube(){
+  let t, mal = false;
+  if(NB.ocupado && NB.primera) t = '☁ Cargando datos…';
+  else if(NB.ocupado) t = '☁ Guardando…';
+  else if(NB.err){ t = '⚠ Sin conexión: se guarda solo en este equipo'; mal = true; }
+  else if(NB.pendiente) t = '☁ Pendiente de guardar';
+  else if(NB.ok) t = '☁ Guardado '+new Date(NB.ok).toTimeString().slice(0,5);
+  else t = '';
+  ['nube1','nube2','nube3'].forEach(id=>{ const el=$(id); if(el){ el.textContent=t; el.classList.toggle('mal', mal); el.style.display = t?'':'none'; } });
+}
+function refrescar(){
+  const viendo = id => !$(id).classList.contains('oculto');
+  if(viendo('reponer')) return;
+  if(!$('capaPin').classList.contains('oculto')) return;
+  if(viendo('profe')){ const a=document.activeElement; if(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return; if(!viendo('capaEdit')) abrirBO(vista); return; }
+  if(cajaAbierta()){ if(viendo('cobro')) return; entrarTPV(); }
+  else pantalla('cerrada');
+}
+setInterval(()=>{ if(!NB.ocupado) sincronizar(); }, 45000);
+document.addEventListener('visibilitychange', ()=>{ sincronizar(); });
+window.addEventListener('online', ()=>sincronizar());
+window.addEventListener('pagehide', ()=>{
+  if(!NB.pendiente) return;
+  try{ fsEscribir('zz_caja', estadoNube(), estadoT||Date.now(), true); }catch(e){}
+});
+
+/* Pantalla siempre encendida mientras la app está abierta (si el navegador lo permite) */
+let wl = null;
+async function pantallaEncendida(){
+  try{ if('wakeLock' in navigator && !wl && document.visibilityState==='visible'){ wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', ()=>{ wl=null; }); } }catch(e){}
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') pantallaEncendida(); });
+document.addEventListener('pointerdown', pantallaEncendida);
 
 /* ---------------- arranque ---------------- */
 if(cajaAbierta()) entrarTPV(); else { if(sesion){ sesion=null; localStorage.removeItem('tpv_sesion'); } pantalla('cerrada'); }
 pictosQueFaltan();
+NB.listo = true; window.__nube = true; pintarNube(); sincronizar();
 </script>
 </body>
 </html>
